@@ -19,10 +19,7 @@ class NucleoPnfController extends BaseController {
     }
 
     public function registrarNucleo() {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
 
         $data = $this->getRequestData();
         $nombre = cleanValue($data, 'nombre_nucleo');
@@ -58,10 +55,7 @@ class NucleoPnfController extends BaseController {
     }
 
     public function actualizarNucleo() {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
 
         $data = $this->getRequestData();
         $id = isset($data['id_nucleo']) ? (int)$data['id_nucleo'] : (isset($data['id']) ? (int)$data['id'] : 0);
@@ -98,10 +92,8 @@ class NucleoPnfController extends BaseController {
     }
 
     public function eliminarNucleo($id) {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
+        $this->getRequestData();
         $id = (int)$id;
 
         if ($id <= 0) {
@@ -120,10 +112,7 @@ class NucleoPnfController extends BaseController {
     }
 
     public function registrarPnf() {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
 
         $data = $this->getRequestData();
         $nombre = cleanValue($data, 'nombre_pnf');
@@ -159,10 +148,7 @@ class NucleoPnfController extends BaseController {
     }
 
     public function actualizarPnf() {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
 
         $data = $this->getRequestData();
         $id = isset($data['id_pnf']) ? (int)$data['id_pnf'] : (isset($data['id']) ? (int)$data['id'] : 0);
@@ -199,10 +185,8 @@ class NucleoPnfController extends BaseController {
     }
 
     public function eliminarPnf($id) {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
+        $this->getRequestData();
         $id = (int)$id;
         if ($id <= 0) {
             code(400);
@@ -220,10 +204,7 @@ class NucleoPnfController extends BaseController {
     }
 
   public function registrarOferta() {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
     
         $data = $this->getRequestData();
         $nucleoId = isset($data['nucleo_id']) ? (int)$data['nucleo_id'] : (isset($data['id_nucleo']) ? (int)$data['id_nucleo'] : 0);
@@ -254,10 +235,7 @@ class NucleoPnfController extends BaseController {
 
     
     public function eliminarOferta($id = null) {
-        if (!$this->checkPerm("gestionar_oferta_academica")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la oferta académica");
-        }
+        $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
     
         $data = $this->getRequestData();
         $nucleoId = isset($data['id_nucleo']) ? (int)$data['id_nucleo'] : 0;

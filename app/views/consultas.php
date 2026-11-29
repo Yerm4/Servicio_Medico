@@ -1,6 +1,6 @@
 <?php
 
-if (!isset($_SESSION["cedula"])) {
+if (empty($_SESSION["cedula"])) {
     header("Location: login");
     exit;
 }

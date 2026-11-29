@@ -328,7 +328,7 @@ class Usuario extends BaseModel {
             $sql = "SELECT COUNT(*) FROM usuarios u
                     INNER JOIN roles_permisos rp ON u.rol = rp.id_rol
                     INNER JOIN lista_permisos lp ON rp.id_permiso = lp.id_permiso
-                    WHERE u.cedula = :cedula AND lp.nombre_permiso = :permiso";
+                    WHERE u.cedula = :cedula AND u.activo = 1 AND lp.nombre_permiso = :permiso";
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
                 'cedula' => (int)$cedula,
@@ -337,6 +337,38 @@ class Usuario extends BaseModel {
             return $stmt->fetchColumn() > 0;
         } catch (PDOException $e) {
             return false;
+        }
+    }
+
+    public function obtenerAutorizacionUsuario($cedula): array {
+        try {
+            $sql = "SELECT u.activo, lp.nombre_permiso
+                    FROM usuarios u
+                    LEFT JOIN roles_permisos rp ON u.rol = rp.id_rol
+                    LEFT JOIN lista_permisos lp ON rp.id_permiso = lp.id_permiso
+                    WHERE u.cedula = :cedula";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([':cedula' => (int)$cedula]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!$rows) {
+                return ['activo' => false, 'permisos' => []];
+            }
+
+            $permisos = [];
+            foreach ($rows as $row) {
+                if ($row['nombre_permiso'] !== null) {
+                    $permisos[] = $row['nombre_permiso'];
+                }
+            }
+
+            return [
+                'activo' => (int)$rows[0]['activo'] === 1,
+                'permisos' => array_values(array_unique($permisos))
+            ];
+        } catch (PDOException $e) {
+            error_log("Error en obtenerAutorizacionUsuario: " . $e->getMessage());
+            return ['activo' => false, 'permisos' => []];
         }
     }
 

@@ -59,12 +59,12 @@ class NucleoPNF extends BaseModel {
             $reactivado = $stmt->execute([':id' => $existe['id_nucleo']]);
             
             if ($reactivado) {
-                return ['status' => 'ok', 'message' => '¡Núcleo registrado con éxito!'];
+                return $this->response('ok', '¡Núcleo registrado con éxito!');
             }
-            return ['status' => 'error', 'message' => 'No se pudo reactivar el núcleo'];
+            return $this->response('error', 'No se pudo reactivar el núcleo');
         }
         
-        return ['status' => 'error', 'message' => 'duplicado']; 
+        return $this->response('error', 'duplicado');
     }
 
     $sql = "INSERT INTO lista_nucleos (nombre_nucleo, estado) VALUES (:nombre, 1)";
@@ -72,10 +72,10 @@ class NucleoPNF extends BaseModel {
     $insertado = $stmt->execute([':nombre' => trim($nombre)]);
 
     if ($insertado) {
-        return ['status' => 'ok', 'message' => 'Núcleo Registrado'];
+        return $this->response('ok', 'Núcleo Registrado');
     }
     
-    return ['status' => 'error', 'message' => 'Ocurrió un error al registrar'];
+    return $this->response('error', 'Ocurrió un error al registrar');
 }
 
     public function actualizarNucleo($id, $nombre) {
@@ -107,12 +107,12 @@ class NucleoPNF extends BaseModel {
             $reactivado = $stmt->execute([':id' => $existe['id_pnf']]);
             
             if ($reactivado) {
-                return ['status' => 'ok', 'message' => '¡PNF registrado con éxito!'];
+                return $this->response('ok', '¡PNF registrado con éxito!');
             }
-            return ['status' => 'error', 'message' => 'No se pudo reactivar el PNF'];
+            return $this->response('error', 'No se pudo reactivar el PNF');
         }
         
-        return ['status' => 'error', 'message' => 'duplicado']; 
+        return $this->response('error', 'duplicado');
     }
 
     $sql = "INSERT INTO lista_pnfs (nombre_pnf, estado) VALUES (:nombre, 1)";
@@ -120,10 +120,10 @@ class NucleoPNF extends BaseModel {
     $insertado = $stmt->execute([':nombre' => trim($nombre)]);
 
     if ($insertado) {
-        return ['status' => 'ok', 'message' => 'PNF Registrado'];
+        return $this->response('ok', 'PNF Registrado');
     }
     
-    return ['status' => 'error', 'message' => 'Ocurrió un error al registrar'];
+    return $this->response('error', 'Ocurrió un error al registrar');
 }
 
     public function actualizarPNF($id, $nombre) {

@@ -78,7 +78,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function apiFetch(url, options = {}) {
-        const response = await fetch(url, options);
+        const method = (options.method || "GET").toUpperCase();
+        const headers = new Headers(options.headers || {});
+        if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+            const csrfToken = document.querySelector('input[name="csrf_token"]')?.value
+                || document.querySelector('meta[name="csrf-token"]')?.content
+                || "";
+            if (csrfToken) headers.set("X-CSRF-TOKEN", csrfToken);
+        }
+        const response = await fetch(url, { ...options, headers });
         const result = await response.json().catch(() => null);
 
         if (!response.ok || !result || result.status !== "ok") {

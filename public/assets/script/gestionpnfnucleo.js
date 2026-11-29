@@ -37,12 +37,17 @@ $(document).ready(() => {
     
     function apiFetch(url, options = {}) {
     return new Promise((resolve, reject) => {
+        const csrfToken = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
         $.ajax({
             url: url,
             type: options.method || 'GET',
             data: options.data || null,
             dataType: 'json',
             contentType: 'application/json; charset=utf-8',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken,
+                ...(options.headers || {})
+            },
             success: function (response) {
                 resolve(response); 
             },

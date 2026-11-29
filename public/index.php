@@ -7,6 +7,17 @@ if (php_sapi_name() === 'cli-server') {
     }
 }
 
+ini_set('session.use_strict_mode', '1');
+$sessionCookieParams = session_get_cookie_params();
+$secureCookie = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+session_set_cookie_params([
+    'lifetime' => $sessionCookieParams['lifetime'],
+    'path' => $sessionCookieParams['path'],
+    'domain' => $sessionCookieParams['domain'],
+    'secure' => $secureCookie,
+    'httponly' => true,
+    'samesite' => 'Lax'
+]);
 session_start();
 require_once __DIR__."/../vendor/autoload.php";
 

@@ -2,28 +2,34 @@
 
 namespace app\controller;
 
-use app\model\Usuario;
+use app\traits\AuthorizationTrait;
+use app\traits\ModelResponseTrait;
 
 class BaseController {
+    use AuthorizationTrait;
+    use ModelResponseTrait;
+
     private $requestData = null;
     
     protected function jsonResponse($status, $message = "", $data = null, $redirect = null) {
         header("Content-Type: application/json; charset=UTF-8");
-        echo json_encode([
-            "status" => $status,
-            "message" => $message,
-            "data" => $data,
-            "redirect" => $redirect
-        ]); 
+        echo json_encode($this->response($status, $message, $data, $redirect));
         exit();
     }
 
-    protected function checkPerm(string $permiso): bool {
-        if (empty($_SESSION['cedula'])) {
-            return false;
+    protected function requireLogin(string $message = "Debe iniciar sesión"): void {
+        if (!$this->isAuthenticated()) {
+            unset($_SESSION['cedula']);
+            code(401);
+            $this->jsonResponse("error", $message);
         }
-        $userModel = new Usuario();
-        return $userModel->tienePermiso($_SESSION['cedula'], $permiso);
+    }
+
+    protected function requirePermission(string $permiso, string $message): void {
+        if (!$this->checkPerm($permiso)) {
+            code(403);
+            $this->jsonResponse("error", $message);
+        }
     }
 
     protected function getRequestData(): array {

@@ -8,19 +8,14 @@ use app\controller\BaseController;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use app\face\ContFace;
+use app\traits\DataTableTrait;
 
 class ConsultaController extends BaseController implements ContFace {
+    use DataTableTrait;
 
     public function consultar($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
-
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para ver consultas");
-        }
+        $this->requireLogin();
+        $this->requirePermission("ver_consultas", "No tiene permisos para ver consultas");
 
         $modeloConsulta = new Consulta();
         $idConsulta = $id ?? (isset($_GET['id']) ? (int)$_GET['id'] : null);
@@ -54,36 +49,23 @@ class ConsultaController extends BaseController implements ContFace {
 
     public function listado() {
         if (empty($_SESSION['cedula'])) {
-            http_response_code(401);
-            echo json_encode(["error" => "Debe iniciar sesión"]);
-            exit();
+            $this->sendDataTableError(401, "Debe iniciar sesión");
         }
 
         if (!$this->checkPerm("ver_consultas")) {
-            http_response_code(403);
-            echo json_encode(["error" => "No tiene permisos para ver consultas"]);
-            exit();
+            $this->sendDataTableError(403, "No tiene permisos para ver consultas");
         }
 
-        $draw = max(1, (int)($_GET['draw'] ?? 1));
-        $start = max(0, (int)($_GET['start'] ?? 0));
-        $length = (int)($_GET['length'] ?? 25);
-        $length = $length < 0 ? -1 : max(1, min(250, $length));
-        $search = trim((string)($_GET['search']['value'] ?? ''));
-        $order = $_GET['order'][0] ?? null;
-        $columns = $_GET['columns'] ?? [];
-        $orderName = $order ? ($columns[(int)$order['column']]['data'] ?? '') : '';
-        $orderDirection = strtolower($order['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $params = $this->getDataTableParams();
 
-        $result = (new Consulta())->obtenerConsultasListado($start, $length, $search, $orderName, $orderDirection);
-
-        echo json_encode([
-            "draw" => $draw,
-            "recordsTotal" => $result["recordsTotal"],
-            "recordsFiltered" => $result["recordsFiltered"],
-            "data" => $result["data"]
-        ]);
-        exit();
+        $result = (new Consulta())->obtenerConsultasListado(
+            $params['start'],
+            $params['length'],
+            $params['search'],
+            $params['orderName'],
+            $params['orderDirection']
+        );
+        $this->sendDataTableResponse($params['draw'], $result);
     }
 
     public function obtenerConsulta($id = null) {
@@ -91,15 +73,8 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function registrar($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
-
-        if (!$this->checkPerm("realizar_consulta")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para registrar consultas");
-        }
+        $this->requireLogin();
+        $this->requirePermission("realizar_consulta", "No tiene permisos para registrar consultas");
 
         $data = $this->getRequestData();
 
@@ -145,15 +120,8 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function actualizar($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
-
-        if (!$this->checkPerm("modificar_consulta")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para actualizar consultas");
-        }
+        $this->requireLogin();
+        $this->requirePermission("modificar_consulta", "No tiene permisos para actualizar consultas");
 
         $data = $this->getRequestData();
 
@@ -197,15 +165,8 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function generarReporteMorbilidad() {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
-
-        if (!$this->checkPerm("generar_reportes")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para generar reportes");
-        }
+        $this->requireLogin();
+        $this->requirePermission("generar_reportes", "No tiene permisos para generar reportes");
 
         $data = $this->getRequestData();
         $fechaInicio = cleanValue($data, 'fecha_inicio') ?? ($_GET['fecha_inicio'] ?? '');
@@ -388,10 +349,7 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function buscarPatologia() {
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos");
-        }
+        $this->requirePermission("ver_consultas", "No tiene permisos");
 
         $q = isset($_GET['q']) ? trim($_GET['q']) : '';
         if (strlen($q) < 2) {
@@ -404,10 +362,7 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function buscarPaciente() {
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos");
-        }
+        $this->requirePermission("ver_consultas", "No tiene permisos");
 
         $q = isset($_GET['q']) ? trim($_GET['q']) : '';
         if (strlen($q) < 2) {
@@ -420,10 +375,7 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function obtenerConsultasPaciente($cedula = null) {
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos");
-        }
+        $this->requirePermission("ver_consultas", "No tiene permisos");
 
         $ced = $cedula ?? (isset($_GET['cedula']) ? trim($_GET['cedula']) : '');
         if (empty($ced)) {
@@ -436,10 +388,7 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function buscarCondicion() {
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos");
-        }
+        $this->requirePermission("ver_consultas", "No tiene permisos");
 
         $q = isset($_GET['q']) ? trim($_GET['q']) : '';
         if (strlen($q) < 2) {
@@ -452,10 +401,7 @@ class ConsultaController extends BaseController implements ContFace {
     }
 
     public function obtenerCondicionesPaciente($cedula = null) {
-        if (!$this->checkPerm("ver_consultas")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos");
-        }
+        $this->requirePermission("ver_consultas", "No tiene permisos");
 
         $ced = $cedula ?? (isset($_GET['cedula']) ? trim($_GET['cedula']) : '');
         if (empty($ced)) {

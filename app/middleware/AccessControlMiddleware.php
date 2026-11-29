@@ -36,13 +36,22 @@ class AccessControlMiddleware {
     ];
 
     public function handle(string $paginaActual): array {
-        $usuarioModel = new Usuario();
         $permisosUsuario = array_fill_keys(self::PERMISOS, false);
-        $autenticado = isset($_SESSION["cedula"]);
+        $autenticado = !empty($_SESSION["cedula"]);
 
         if ($autenticado) {
-            foreach (self::PERMISOS as $permiso) {
-                $permisosUsuario[$permiso] = $usuarioModel->tienePermiso($_SESSION["cedula"], $permiso);
+            $usuarioModel = new Usuario();
+            $autorizacion = $usuarioModel->obtenerAutorizacionUsuario($_SESSION["cedula"]);
+            if (!$autorizacion['activo']) {
+                unset($_SESSION["cedula"]);
+                header("Location: login");
+                exit();
+            }
+
+            foreach ($autorizacion['permisos'] as $permiso) {
+                if (array_key_exists($permiso, $permisosUsuario)) {
+                    $permisosUsuario[$permiso] = true;
+                }
             }
         }
 

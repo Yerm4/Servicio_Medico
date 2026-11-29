@@ -13,10 +13,6 @@ use app\model\Usuario;
 
 class ViewController {
 
-    private function auth() {
-        
-    }
-
     public function showLogin(array $permisosUsuario = []) {
         
         if (!empty($_SESSION["cedula"])) header("Location: perfil");
@@ -33,7 +29,6 @@ class ViewController {
     }
 
     public function showPerfil(array $permisosUsuario = []) {
-        $this->auth();
         $consultaModel = new Consulta();
         $stats = [];
         $consultasRecientesDashboard = [];

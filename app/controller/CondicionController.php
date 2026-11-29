@@ -8,10 +8,7 @@ use app\controller\BaseController;
 class CondicionController extends BaseController {
 
     public function registrarCondicion() {
-        if (!$this->checkPerm("gestionar_condiciones")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para gestionar condiciones");
-        }
+        $this->requirePermission("gestionar_condiciones", "No tiene permisos para gestionar condiciones");
 
         $data = $this->getRequestData();
         $nombre = cleanValue($data, 'nombre_condicion');
@@ -35,10 +32,7 @@ class CondicionController extends BaseController {
     }
 
     public function actualizarCondicion() {
-        if (!$this->checkPerm("gestionar_condiciones")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para gestionar condiciones");
-        }
+        $this->requirePermission("gestionar_condiciones", "No tiene permisos para gestionar condiciones");
 
         $data = $this->getRequestData();
         $id = isset($data['id']) ? (int)$data['id'] : (isset($data['id_condicion']) ? (int)$data['id_condicion'] : 0);
@@ -63,10 +57,7 @@ class CondicionController extends BaseController {
     }
 
     public function eliminarCondicion() {
-        if (!$this->checkPerm("gestionar_condiciones")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para gestionar condiciones");
-        }
+        $this->requirePermission("gestionar_condiciones", "No tiene permisos para gestionar condiciones");
 
         $data = $this->getRequestData();
         $id = isset($data['id']) ? (int)$data['id'] : (isset($data['id_condicion']) ? (int)$data['id_condicion'] : 0);

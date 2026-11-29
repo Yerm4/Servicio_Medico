@@ -5,8 +5,11 @@ namespace app\controller;
 use app\model\Usuario;
 use app\controller\BaseController;
 use app\face\ContFace;
+use app\traits\DataTableTrait;
 
 class UserController extends BaseController implements ContFace {
+    use DataTableTrait;
+
 
     public function login() {
         $data = $this->getRequestData();
@@ -49,7 +52,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function registrar($id = null) {
-        if (isset($_SESSION['cedula'])) {
+        if (!empty($_SESSION['cedula'])) {
             if (!$this->checkPerm("gestionar_usuarios")) {
                 code(403);
                 $this->jsonResponse("error", "No tiene permisos para registrar usuarios");
@@ -73,10 +76,8 @@ class UserController extends BaseController implements ContFace {
         $pnf_id    = isset($data['pnf_id']) && $data['pnf_id'] !== '' ? (int)$data['pnf_id'] : null;
 
         $rol = null;
-        if (isset($data['rol']) && !empty($_SESSION['cedula'])) {$userModel = new Usuario();
-            if ($userModel->tienePermiso($_SESSION['cedula'], 'gestionar_roles_permisos')) {
-                $rol = (int)$data['rol'];
-            }
+        if (isset($data['rol']) && $this->checkPerm('gestionar_roles_permisos')) {
+            $rol = (int)$data['rol'];
         }
 
         if (empty($cedula) || empty($nombre) || empty($apellido) || empty($tipo) || 
@@ -110,7 +111,7 @@ class UserController extends BaseController implements ContFace {
         );
 
         if ($resultado["status"] === "ok") {
-            if (isset($_SESSION["cedula"])) {
+            if (!empty($_SESSION["cedula"])) {
                 code(201);
                 $this->jsonResponse("ok", $resultado["message"] ?? "Usuario registrado con éxito");
             } else {
@@ -126,10 +127,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function actualizar($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión para realizar esta acción");
-        }
+        $this->requireLogin("Debe iniciar sesión para realizar esta acción");
 
         $data =$this->getRequestData();
 
@@ -145,7 +143,7 @@ class UserController extends BaseController implements ContFace {
         $direccion                  = cleanValue($data, "direccion") ?? '';
 
         $userModel = new Usuario();
-        if ((string)$_SESSION['cedula'] !== (string)$cedula && !$userModel->tienePermiso($_SESSION['cedula'], 'gestionar_usuarios')) {
+        if ((string)$_SESSION['cedula'] !== (string)$cedula && !$this->checkPerm('gestionar_usuarios', $userModel)) {
             code(403);
             $this->jsonResponse("error", "No tiene permisos para actualizar este usuario");
         }
@@ -154,10 +152,8 @@ class UserController extends BaseController implements ContFace {
         $pnf_id    = isset($data['pnf_id']) && $data['pnf_id'] !== '' ? (int)$data['pnf_id'] : null;
 
         $rol = null;
-        if (isset($data['rol']) && !empty($_SESSION['cedula'])) {
-            if ($userModel->tienePermiso($_SESSION['cedula'], 'gestionar_roles_permisos')) {
-                $rol = (int)$data['rol'];
-            }
+        if (isset($data['rol']) && $this->checkPerm('gestionar_roles_permisos', $userModel)) {
+            $rol = (int)$data['rol'];
         }
 
         if (empty($cedula)) {
@@ -192,10 +188,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function consultar($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
+        $this->requireLogin();
 
         if (!$this->checkPerm("gestionar_usuarios") && !$this->checkPerm("ver_consultas")) {
             code(403);
@@ -217,43 +210,27 @@ class UserController extends BaseController implements ContFace {
 
     public function listado() {
         if (empty($_SESSION['cedula'])) {
-            http_response_code(401);
-            echo json_encode(["error" => "Debe iniciar sesión"]);
-            exit();
+            $this->sendDataTableError(401, "Debe iniciar sesión");
         }
 
         if (!$this->checkPerm("gestionar_usuarios")) {
-            http_response_code(403);
-            echo json_encode(["error" => "No tiene permisos para gestionar usuarios"]);
-            exit();
+            $this->sendDataTableError(403, "No tiene permisos para gestionar usuarios");
         }
 
-        $draw = max(1, (int)($_GET['draw'] ?? 1));
-        $start = max(0, (int)($_GET['start'] ?? 0));
-        $length = (int)($_GET['length'] ?? 25);
-        $length = $length < 0 ? -1 : max(1, min(250, $length));
-        $search = trim((string)($_GET['search']['value'] ?? ''));
-        $order = $_GET['order'][0] ?? null;
-        $columns = $_GET['columns'] ?? [];
-        $orderName = $order ? ($columns[(int)$order['column']]['data'] ?? '') : '';
-        $orderDirection = strtolower($order['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $params = $this->getDataTableParams();
 
-        $result = (new Usuario())->obtenerUsuariosListado($start, $length, $search, $orderName, $orderDirection);
-
-        echo json_encode([
-            "draw" => $draw,
-            "recordsTotal" => $result["recordsTotal"],
-            "recordsFiltered" => $result["recordsFiltered"],
-            "data" => $result["data"]
-        ]);
-        exit();
+        $result = (new Usuario())->obtenerUsuariosListado(
+            $params['start'],
+            $params['length'],
+            $params['search'],
+            $params['orderName'],
+            $params['orderDirection']
+        );
+        $this->sendDataTableResponse($params['draw'], $result);
     }
 
     public function obtenerUsuario($id = null) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
+        $this->requireLogin();
 
         $cedula =$id ?? (isset($_GET['cedula']) ? trim($_GET['cedula']) : (isset($_GET['id']) ? trim($_GET['id']) : ''));
 
@@ -279,15 +256,10 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function eliminar($id) {
-        if (empty($_SESSION['cedula'])) {
-            code(401);
-            $this->jsonResponse("error", "Debe iniciar sesión");
-        }
+        $this->requireLogin();
 
-        if (!$this->checkPerm("gestionar_usuarios")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para eliminar usuarios");
-        }
+        $this->requirePermission("gestionar_usuarios", "No tiene permisos para eliminar usuarios");
+        $this->getRequestData();
 
         $id = cleanString($id);
 
@@ -311,10 +283,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function registrarRol() {
-        if (!$this->checkPerm("gestionar_roles_permisos")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar roles y permisos");
-        }
+        $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar roles y permisos");
 
         $data =$this->getRequestData();
         $nombreRol = cleanValue($data, 'nombre_rol');
@@ -338,10 +307,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function actualizarRol() {
-        if (!$this->checkPerm("gestionar_roles_permisos")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar roles y permisos");
-        }
+        $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar roles y permisos");
 
         $data = $this->getRequestData();$idRol = isset($data['id_rol']) ? (int)$data['id_rol'] : (isset($data['id']) ? (int)$data['id'] : 0);
         $nombreRol = cleanValue($data, 'nombre_rol');
@@ -364,10 +330,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function eliminarRol() {
-        if (!$this->checkPerm("gestionar_roles_permisos")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar roles y permisos");
-        }
+        $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar roles y permisos");
 
         $data = $this->getRequestData();$idRol = isset($data['id_rol']) ? (int)$data['id_rol'] : (isset($data['id']) ? (int)$data['id'] : 0);
 
@@ -388,10 +351,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function guardarRolesPermisos() {
-        if (!$this->checkPerm("gestionar_roles_permisos")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar roles y permisos");
-        }
+        $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar roles y permisos");
 
         $data =$this->getRequestData();
         $postedPermisos =$data['permisos'] ?? [];
@@ -407,10 +367,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function guardarConfiguracion() {
-        if (!$this->checkPerm("gestionar_roles_permisos")) {
-            code(403);
-            $this->jsonResponse("error", "No tiene permisos para administrar la configuración");
-        }
+        $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar la configuración");
 
         $data = $this->getRequestData();$rolDefecto = isset($data['rol_defecto']) ? (int)$data['rol_defecto'] : 0;
 
