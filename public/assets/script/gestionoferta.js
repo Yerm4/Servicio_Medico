@@ -120,7 +120,7 @@ $(document).ready(() => {
         });
     }
 
-    // Marcar y bloquear los PNFs que ya están ofertados en el núcleo seleccionado
+    // PNFs asignados
     $selectNucleoOferta.on("change", async function () {
         const idNucleo = $(this).val();
         resetearCheckboxesPnf();
@@ -144,7 +144,7 @@ $(document).ready(() => {
         }
     });
 
-    // Seleccionar / deseleccionar todos los PNFs disponibles
+    // Selección de PNFs
     $seleccionarTodosPnfs.on("change", function () {
         const marcar = $(this).is(":checked");
         $(".pnf-checkbox:not(:disabled)").prop("checked", marcar);

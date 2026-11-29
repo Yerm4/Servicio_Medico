@@ -6,6 +6,7 @@ use app\model\Usuario;
 trait AuthorizationTrait {
     private $authorizationCache = [];
 
+    // Verificación de sesión
     protected function isAuthenticated(?Usuario $usuarioModel = null): bool {
         $cedula = $_SESSION['cedula'] ?? null;
         if (empty($cedula)) {
@@ -16,6 +17,7 @@ trait AuthorizationTrait {
         return $autorizacion['activo'];
     }
 
+    // Verificación de permisos
     protected function checkPerm(string $permiso, ?Usuario $usuarioModel = null): bool {
         $cedula = $_SESSION['cedula'] ?? null;
         if (empty($cedula)) {

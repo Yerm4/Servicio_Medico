@@ -163,7 +163,7 @@ if (loginForm) {
             return;
         }
 
-        // Si cumple con >= 7 caracteres, ejecutamos la petición AJAX
+        // Consulta de cédula
         $.ajax({
             url: `api/auth/${cedula}`,
             type: "GET",
@@ -178,17 +178,17 @@ if (loginForm) {
                             "opacity": "1"
                         }
                     });
-                    $inputCedula.after($cedulaAlert); // Colocación exacta entre cédula y contraseña
+                    $inputCedula.after($cedulaAlert);
                 }
 
                 if (result && result.status === "ok") {
-                    // Éxito: Cédula encontrada
+                    // Cédula encontrada
                     $inputCedula.css("border", "3px solid #15803d");
                     $submitBtn.prop("disabled", false);
                     $cedulaAlert.text("").remove();
                 } else {
-                    // Error: Cédula no registrada
-                    $inputCedula.css("border", "2px solid #991b1b"); // Borde rojo
+                    // Cédula no registrada
+                    $inputCedula.css("border", "2px solid #991b1b");
                     $submitBtn.prop("disabled", true);
                     $cedulaAlert.text("Cédula no registrada.").css("color", "#991b1b");
                 }
@@ -221,7 +221,7 @@ if (loginForm) {
         const $submitBtn = $(this).find('button[type="submit"]');
         const originalBtnText = $submitBtn.text() || 'Ingresar al sistema';
         
-        // Buscar o crear la caja de alertas para mensajes
+        // Alertas del formulario
         let $msgBox = $("#loginAlert");
         if ($msgBox.length === 0) {
             $msgBox = $("<div>", {
@@ -239,17 +239,14 @@ if (loginForm) {
         }
         $msgBox.hide();
 
-        // Convertir los datos del formulario a un objeto plano JSON
         const formDataArray = $(this).serializeArray();
         const datos = {};
         $.each(formDataArray, function(i, field) {
             datos[field.name] = field.value;
         });
 
-        // Deshabilitar botón y mostrar estado de carga
         $submitBtn.prop("disabled", true).text("Ingresando...");
 
-        // Petición AJAX con jQuery hacia tu API RESTful
         $.ajax({
             url: "api/auth/login",
             type: "POST",

@@ -17,6 +17,7 @@ class BaseController {
         exit();
     }
 
+    // Acceso a controladores
     protected function requireLogin(string $message = "Debe iniciar sesión"): void {
         if (!$this->isAuthenticated()) {
             unset($_SESSION['cedula']);

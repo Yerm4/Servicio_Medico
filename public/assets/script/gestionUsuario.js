@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function apiFetch(url, options = {}) {
         const method = (options.method || "GET").toUpperCase();
         const headers = new Headers(options.headers || {});
+        // Token CSRF
         if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
             const csrfToken = document.querySelector('input[name="csrf_token"]')?.value
                 || document.querySelector('meta[name="csrf-token"]')?.content

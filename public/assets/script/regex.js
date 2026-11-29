@@ -1,7 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-    // -------------------------------------------------------------------------
-    // 1. CONFIGURACIÓN DE LÍMITES EN FECHA DE NACIMIENTO
-    // -------------------------------------------------------------------------
+    // Límites de fecha
     const inputsFecha = document.querySelectorAll("input[name=fecha_nacimiento]");
     
     if (inputsFecha.length > 0) {
@@ -18,16 +16,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-// -------------------------------------------------------------------------
-// 2. MASCARADO Y VALIDACIÓN EN TIEMPO REAL (DELEGACIÓN DE EVENTOS)
-// -------------------------------------------------------------------------
+// Validación en tiempo real
 document.addEventListener("input", (event) => {
     const target = event.target;
     if (!target || !target.name) return;
 
     const campo = target.name;
 
-    // Cédulas: Solo números, máx. 8 dígitos y feedback visual
+    // Validación de cédula
     if (campo === "cedula") {
         target.value = target.value.replace(/\D/g, "");
 
@@ -40,7 +36,7 @@ document.addEventListener("input", (event) => {
             : "2px solid red";
     }
 
-    // Teléfonos: Solo números, máx. 20 dígitos
+    // Validación telefónica
     else if (campo === "tlfprincipal" || campo === "tlfemergencia") {
         target.value = target.value.replace(/\D/g, "");
 
@@ -49,7 +45,7 @@ document.addEventListener("input", (event) => {
         }
     }
 
-    // Nombres y Apellidos: Solo letras, acentos y espacios, máx. 30 caracteres
+    // Validación de nombres
     else if (["nombre", "apellido", "nombre_contacto_emergencia"].includes(campo)) {
         target.value = target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]/g, "");
 
@@ -58,7 +54,7 @@ document.addEventListener("input", (event) => {
         }
     }
 
-    // Dirección: Solo letras, acentos y espacios, máx. 40 caracteres
+    // Validación de dirección
     else if (campo === "direccion") {
         target.value = target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ ]/g, "");
 

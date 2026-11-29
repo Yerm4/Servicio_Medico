@@ -7,6 +7,7 @@ if (php_sapi_name() === 'cli-server') {
     }
 }
 
+// Seguridad de sesión
 ini_set('session.use_strict_mode', '1');
 $sessionCookieParams = session_get_cookie_params();
 $secureCookie = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';

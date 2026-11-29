@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-    // Referencias a las sub-pestañas de Configuración
+    // Pestañas de configuración
     const subTabGeneral = document.getElementById("sub-tab-general");
     const subTabRoles = document.getElementById("sub-tab-roles");
     const subTabCondiciones = document.getElementById("sub-tab-condiciones");
@@ -70,7 +70,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 });
 
-// Funciones auxiliares de visibilidad globales
+// Control de visibilidad
 function desFocus() {
     ["usuario", "consulta", "sesion", "configuracion"].forEach(id => {
         document.getElementById(id)?.classList.remove("focus");

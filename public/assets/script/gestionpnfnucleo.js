@@ -37,6 +37,7 @@ $(document).ready(() => {
     
     function apiFetch(url, options = {}) {
     return new Promise((resolve, reject) => {
+        // Token CSRF
         const csrfToken = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
         $.ajax({
             url: url,
@@ -141,7 +142,7 @@ configurarFormularioPNF('formActualizarPNF', 'modalActualizarPNF', "¡PNF actual
     configurarFormularioNucleo('formRegistrarNucleo', 'modalRegistrarNucleo', "¡Núcleo registrado con éxito!", 'POST');
     configurarFormularioNucleo('formActualizarNucleo', 'modalActualizarNucleo', "¡Núcleo actualizado con éxito!", 'PUT');
 
-    // ELIMINACIONES (PNF Y NÚCLEOS)
+    // Eliminaciones académicas
 
 $(document).on('click', '[name="eliminarNucleo"]', async function (e) {
     e.preventDefault();

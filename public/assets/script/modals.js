@@ -1,7 +1,7 @@
 document.addEventListener("DOMContentLoaded", () => {
     const modales = document.querySelectorAll(".modal-crud");
 
-    // 1. Abrir modal mediante atributo data-modal
+    // Apertura de modales
     document.addEventListener("click", (event) => {
         const boton = event.target.closest("[data-modal]");
         if (boton) {
@@ -20,7 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // 2. Cierre suave auxiliar
+    // Cierre animado
     function cerrarModalConAnimacion(modal) {
         if (!modal) return;
         modal.style.opacity = "0";
@@ -29,10 +29,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }, 150);
     }
 
-    // 3. Cerrar al hacer clic en el backdrop (fuera del área del modal)
+    // Cierre con backdrop
     modales.forEach(modal => {
         modal.addEventListener("click", (event) => {
-            if (event.clientX === 0 && event.clientY === 0) return; // Ignora eventos simulados
+            if (event.clientX === 0 && event.clientY === 0) return;
 
             const rect = modal.getBoundingClientRect();
             const clickAfuera = (
@@ -47,14 +47,14 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
 
-        // Cierre al presionar ESC
+        // Cierre con Escape
         modal.addEventListener("cancel", (e) => {    
             e.preventDefault();
             cerrarModalConAnimacion(modal);
         });
     });
 
-    // 4. Botones con name="modalBotonCerrar"
+    // Botones de cierre
     const botonesCerrar = document.querySelectorAll('[name="modalBotonCerrar"]');
     botonesCerrar.forEach(cerrar => {
         cerrar.addEventListener("click", () => {

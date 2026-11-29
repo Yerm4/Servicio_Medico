@@ -52,7 +52,7 @@ class Usuario extends BaseModel {
                 ':rol'                        => (int)$rol
             ]);
     
-            // 4. Asignación opcional de Núcleo y PNF
+            // Asignación de núcleo y PNF
             if (!empty($nucleo_id) && !empty($pnf_id)) {
                 $stmtPU = $this->pdo->prepare("INSERT INTO pnfs_usuarios (cedula_usuario, nucleo_id, pnf_id) 
                 VALUES (:cedula, :nucleo_id, :pnf_id)");
@@ -323,6 +323,7 @@ class Usuario extends BaseModel {
 
     }
 
+    // Autorización de usuarios
     public function tienePermiso($cedula, $permiso) {
         try {
             $sql = "SELECT COUNT(*) FROM usuarios u

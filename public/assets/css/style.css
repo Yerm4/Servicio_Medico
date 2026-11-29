@@ -44,7 +44,7 @@ a {
     color: inherit;
 }
 
-/* MENU SUPERIOR */
+/* Menú superior */
 
 .top-menu {
     position: fixed;
@@ -109,8 +109,6 @@ a {
     align-items: center;
     gap: 10px
 }
-
-/****************/
 
 main {
     margin-top: 75px;
@@ -361,9 +359,9 @@ main.perfil {
     color: #fff;
     transform: none;
 }
-/* MEDIA QUERY */
+/* Diseño adaptable */
 
-/* Media Query para pantallas medianas y pequeñas (Mobile / Tablet) */
+/* Pantallas pequeñas */
 @media screen and (max-width: 800px) {
     main.perfil {
         display: block;
@@ -648,7 +646,7 @@ tr, th, td {
     text-align: center;
 }
 
-/* Custom list items for medical consultation selections */
+/* Listas de consulta */
 .sintoma-item,
 .diagnostico-item,
 .condicion-item {
@@ -1162,7 +1160,7 @@ tr, th, td {
     width: fit-content; padding: 0.4rem 0.7rem; cursor: pointer
 }
 
-/* SECCIÓN PERFIL Y CONDICIONES MÉDICAS */
+/* Perfil y condiciones */
 .condiciones-medicas-box {
     background: #fff;
     padding: 15px 20px;
@@ -1191,7 +1189,7 @@ tr, th, td {
     font-weight: 600;
 }
 
-/* DASHBOARD */
+/* Panel principal */
 .dashboard-cabecera {
     display: flex;
     justify-content: space-between;
@@ -1219,13 +1217,13 @@ tr, th, td {
     margin-bottom: 15px;
 }
 
-/* PESTAÑA ACTIVA EN CONFIGURACIÓN */
+/* Pestaña activa */
 .subtab-link-active {
     color: #333 !important;
     border-bottom: 3px solid var(--color-blue, #33f) !important;
 }
 
-/* UTILIDADES SVG Y BOTONES */
+/* SVG y botones */
 .svg-icon-no-pointer {
     pointer-events: none;
 }
@@ -1565,7 +1563,7 @@ tr, th, td {
     }
 }
 
-/* AUTOCOMPLETE Y SUGERENCIAS FLOTANTES (OVERLAY) */
+/* Autocomplete y sugerencias */
 .action-card__label--relative {
     position: relative;
 }
@@ -1587,7 +1585,7 @@ tr, th, td {
     overflow-y: auto;
 }
 
-/* CAJAS Y GRUPOS DE FORMULARIO DE CONSULTA */
+/* Formularios de consulta */
 .paciente-info-box {
     margin-top: 10px;
     padding: 10px;

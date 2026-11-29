@@ -256,9 +256,7 @@ if (selectNucleoEdit && selectPnfEdit) {
     });
 }
 
-// -------------------------------------------------------------------------
-// FUNCIONES AUXILIARES DE GESTIÓN Y ALERTAS (ROLES, CONDICIONES, CONFIG)
-// -------------------------------------------------------------------------
+// Funciones auxiliares
 function mostrarAlertaGestion(contenedor, mensaje, tipo = "success") {
     const target = typeof contenedor === "string" ? document.getElementById(contenedor) : contenedor;
     if (!target) return;
@@ -356,9 +354,7 @@ if (formActualizarConsulta) {
     });
 }
 
-// -------------------------------------------------------------------------
-// CRUD ROLES (AJAX)
-// -------------------------------------------------------------------------
+// Gestión de roles
 const formRegistrarRol = document.getElementById("formRegistrarRol");
 const alertContainerRoles = document.getElementById("alert-container-roles");
 
@@ -463,16 +459,13 @@ document.addEventListener("submit", async (e) => {
     }
 });
 
-// -------------------------------------------------------------------------
-// MATRIZ DE PERMISOS (AJAX)
-// -------------------------------------------------------------------------
+// Matriz de permisos
 const formRolesPermisos = document.getElementById("formRolesPermisos");
 if (formRolesPermisos) {
     formRolesPermisos.addEventListener("submit", async (e) => {
         e.preventDefault();
         const formData = new FormData(formRolesPermisos);
 
-        // Estructurar permisos[id_rol][] en objeto para JSON
         const permisosObj = {};
         for (const [key, val] of formData.entries()) {
             const match = key.match(/^permisos\[(\d+)\]/);
@@ -599,9 +592,7 @@ if (typeof DataTable === 'function') {
     });
 }
 
-// -------------------------------------------------------------------------
-// CONFIGURACIÓN GENERAL (AJAX)
-// -------------------------------------------------------------------------
+// Configuración general
 const formGuardarConfiguracion = document.getElementById("formGuardarConfiguracion");
 const alertContainerGeneralConfig = document.getElementById("alert-container-general-config");
 
@@ -631,9 +622,7 @@ if (formGuardarConfiguracion) {
     });
 }
 
-// -------------------------------------------------------------------------
-// CRUD CONDICIONES (AJAX)
-// -------------------------------------------------------------------------
+// Gestión de condiciones
 const formRegistrarCondicion = document.getElementById("formRegistrarCondicion");
 const modalRegistrarCondicion = document.getElementById("modalRegistrarCondicion");
 const alertContainerCondiciones = document.getElementById("alert-container-condiciones");

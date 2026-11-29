@@ -5,7 +5,7 @@ function unwrapApiData(response) {
     return Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : []);
 }
 
-// Add symptoms logic
+// Gestión de síntomas
 const btnAddSintoma = document.getElementById("btn-add-sintoma");
 const sintomaInput = document.getElementById("sintoma-input");
 const sintomasLista = document.getElementById("sintomas-lista");
@@ -49,7 +49,7 @@ if (btnAddSintoma && sintomaInput && sintomasLista) {
     });
 }
 
-// Autocomplete pathology search logic
+// Búsqueda de diagnósticos
 const diagnosticoSearch = document.getElementById("diagnostico-search");
 const sugerenciasBox = document.getElementById("diagnosticos-sugerencias");
 const diagnosticosSeleccionados = document.getElementById("diagnosticos-seleccionados");
@@ -276,7 +276,7 @@ function setupCondicionesAutocomplete(inputId, suggestionsId, listId) {
     });
 }
 
-// Reusable patient autocomplete helper
+// Autocomplete de pacientes
 function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCallback) {
     const searchInput = document.getElementById(inputId);
     const suggestionsBox = document.getElementById(suggestionsId);
@@ -407,7 +407,7 @@ function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCall
     });
 }
 
-// 1. Initialise patient search on Iniciar Consulta
+// Registro de consultas
 setupPatientAutocomplete("paciente-search", "pacientes-sugerencias", "cedula_paciente", (cedula) => {
     const condSearch = document.getElementById("condicion-search");
     const motivo = document.getElementById("motivo_de_visita");
@@ -477,7 +477,7 @@ if (registrarForm) {
     });
 }
 
-// 2. Initialise patient search on Buscar Consulta (History)
+// Historial de consultas
 setupPatientAutocomplete("paciente-search-buscar", "pacientes-sugerencias-buscar", "cedula_paciente_buscar", (cedula) => {
     const listContainer = document.getElementById("consultas-lista-buscar");
     if (!listContainer) return;
@@ -523,7 +523,7 @@ setupPatientAutocomplete("paciente-search-buscar", "pacientes-sugerencias-buscar
         });
 });
 
-// 3. Initialise patient search on Actualizar Consulta (Edit)
+// Edición de consultas
 setupPatientAutocomplete("paciente-search-actualizar", "pacientes-sugerencias-actualizar", "cedula_paciente_actualizar", (cedula) => {
     const listContainer = document.getElementById("consultas-lista-actualizar");
     const editForm = document.getElementById("formulario-edicion-consulta");
@@ -667,7 +667,7 @@ function addDiagnosticoToEditList(code, name) {
     editDiagsLista.appendChild(li);
 }
 
-// 4. Edit form symptom handling
+// Edición de síntomas
 const btnEditAddSintoma = document.getElementById("btn-edit-add-sintoma");
 const editSintomaInput = document.getElementById("edit-sintoma-input");
 if (btnEditAddSintoma && editSintomaInput) {
@@ -686,7 +686,7 @@ if (btnEditAddSintoma && editSintomaInput) {
     });
 }
 
-// 5. Edit form diagnosis autocomplete
+// Autocomplete de diagnósticos
 const editDiagSearch = document.getElementById("edit-diagnostico-search");
 const editDiagSugerencias = document.getElementById("edit-diagnosticos-sugerencias");
 if (editDiagSearch && editDiagSugerencias) {
