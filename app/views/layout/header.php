@@ -36,6 +36,7 @@
                 </svg>
                 <div id="avatarMenu" class="avatar__menu">
                     <a class="avatar__link" href="./logout">Cerrar sesion</a>
+                    <a class="avatar__link" href="assets/documents/manualUsuario.pdf">Manual de usuario</a>
                 </div>
                 <?php endif ?>
             </div>
