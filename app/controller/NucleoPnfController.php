@@ -3,7 +3,6 @@
 namespace app\controller;
 
 use app\model\NucleoPNF;
-use app\controller\BaseController;
 
 class NucleoPnfController extends BaseController {
 
@@ -203,7 +202,7 @@ class NucleoPnfController extends BaseController {
         }
     }
 
-  public function registrarOferta() {
+    public function registrarOferta() {
         $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
     
         $data = $this->getRequestData();
@@ -233,7 +232,6 @@ class NucleoPnfController extends BaseController {
         }
     }
 
-    
     public function eliminarOferta($id = null) {
         $this->requirePermission("gestionar_oferta_academica", "No tiene permisos para administrar la oferta académica");
     

@@ -2,14 +2,12 @@
 
 namespace app\controller;
 
-use app\model\Consulta;
-use app\model\Usuario;
-use app\controller\BaseController;
-use Dompdf\Dompdf;
-use Dompdf\Options;
 use app\face\ContFace;
+use app\service\MorbilidadPdfService;
 use app\traits\DataTableTrait;
 
+use app\model\Consulta;
+use app\model\Usuario;
 class ConsultaController extends BaseController implements ContFace {
     use DataTableTrait;
 
@@ -102,7 +100,7 @@ class ConsultaController extends BaseController implements ContFace {
 
         if (empty($cedulaPaciente) || empty($motivo) || empty($cedulaMedico)) {
             code(400);
-            $this->jsonResponse("error", "La consulta no fue registrada, revisa que todos los campos requeridos estén llenos");
+            $this->jsonResponse("error", "Verifica los campos requeridos.");
         }
 
         $modeloConsulta = new Consulta();
@@ -112,10 +110,10 @@ class ConsultaController extends BaseController implements ContFace {
 
         if ($resultado === true) {
             code(201);
-            $this->jsonResponse("ok", "La consulta fue registrada exitosamente");
+            $this->jsonResponse("ok", "Registrada correctamente.");
         } else {
             code(400);
-            $this->jsonResponse("error", "La consulta no pudo ser registrada");
+            $this->jsonResponse("error", "No se pudo registrar.");
         }
     }
 
@@ -147,7 +145,7 @@ class ConsultaController extends BaseController implements ContFace {
 
         if ($idConsulta <= 0 || empty($motivo)) {
             code(400);
-            $this->jsonResponse("error", "ID de consulta y motivo son obligatorios");
+            $this->jsonResponse("error", "ID y motivo son obligatorios.");
         }
 
         $modeloConsulta = new Consulta();
@@ -157,10 +155,46 @@ class ConsultaController extends BaseController implements ContFace {
 
         if ($resultado === true) {
             code(200);
-            $this->jsonResponse("ok", "La consulta fue actualizada exitosamente");
+            $this->jsonResponse("ok", "Actualizada correctamente.");
         } else {
             code(400);
-            $this->jsonResponse("error", "No se pudo actualizar la consulta");
+            $this->jsonResponse("error", "No se pudo actualizar.");
+        }
+    }
+
+    public function obtenerOpcionesReporteMorbilidad() {
+        $this->requireLogin();
+        $this->requirePermission("generar_reportes", "No tiene permisos para generar reportes");
+
+        try {
+            $opciones = (new Consulta())->obtenerOpcionesReporteMorbilidad();
+            code(200);
+            $this->jsonResponse("ok", "Opciones de filtros disponibles", $opciones);
+        } catch (\Throwable $e) {
+            error_log('Morbidity report filter options failed: ' . $e->getMessage());
+            code(500);
+            $this->jsonResponse("error", "No se pudieron cargar los filtros del reporte.");
+        }
+    }
+
+    public function buscarPersonasReporteMorbilidad() {
+        $this->requireLogin();
+        $this->requirePermission("generar_reportes", "No tiene permisos para generar reportes");
+
+        $query = trim((string)($_GET['q'] ?? ''));
+        if (mb_strlen($query) < 2) {
+            code(200);
+            $this->jsonResponse("ok", "Personas encontradas", []);
+        }
+
+        try {
+            $personas = (new Consulta())->buscarPersonasReporteMorbilidad($query);
+            code(200);
+            $this->jsonResponse("ok", "Personas encontradas", $personas);
+        } catch (\Throwable $e) {
+            error_log('Morbidity report people search failed: ' . $e->getMessage());
+            code(500);
+            $this->jsonResponse("error", "No se pudieron buscar personas.");
         }
     }
 
@@ -168,184 +202,149 @@ class ConsultaController extends BaseController implements ContFace {
         $this->requireLogin();
         $this->requirePermission("generar_reportes", "No tiene permisos para generar reportes");
 
-        $data = $this->getRequestData();
-        $fechaInicio = cleanValue($data, 'fecha_inicio') ?? ($_GET['fecha_inicio'] ?? '');
-        $fechaFin    = cleanValue($data, 'fecha_fin') ?? ($_GET['fecha_fin'] ?? '');
+        $data = array_merge($_GET, $this->getRequestData());
+        $fechaInicio = trim((string)($data['fecha_inicio'] ?? ''));
+        $fechaFin = trim((string)($data['fecha_fin'] ?? ''));
 
         if (empty($fechaInicio) || empty($fechaFin)) {
             code(400);
             $this->jsonResponse("error", "Debe especificar la fecha de inicio y la fecha de fin.");
         }
 
-        if (strtotime($fechaInicio) > strtotime($fechaFin)) {
+        $inicioValido = \DateTimeImmutable::createFromFormat('!Y-m-d', $fechaInicio);
+        $finValido = \DateTimeImmutable::createFromFormat('!Y-m-d', $fechaFin);
+        if (
+            !$inicioValido
+            || !$finValido
+            || $inicioValido->format('Y-m-d') !== $fechaInicio
+            || $finValido->format('Y-m-d') !== $fechaFin
+        ) {
+            code(400);
+            $this->jsonResponse("error", "El formato de fecha no es válido.");
+        }
+
+        if ($fechaInicio > $fechaFin) {
             code(400);
             $this->jsonResponse("error", "La fecha de inicio no puede ser posterior a la fecha de fin.");
         }
 
-        $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
-        if (str_contains($accept, 'application/json') || isset($_GET['json'])) {
-            $modeloConsulta = new Consulta();
-            $datos = $modeloConsulta->obtenerDatosReporteMorbilidad($fechaInicio, $fechaFin);
-            code(200);
-            $this->jsonResponse("ok", "Datos de reporte de morbilidad", $datos);
+        try {
+            $filtros = [
+                'tipos' => $this->normalizarIdsReporte($data['tipos'] ?? null, 'tipos'),
+                'nucleos' => $this->normalizarIdsReporte($data['nucleos'] ?? null, 'núcleos'),
+                'pnfs' => $this->normalizarIdsReporte($data['pnfs'] ?? null, 'PNFs'),
+                'personas' => $this->normalizarIdsReporte($data['personas'] ?? null, 'personas')
+            ];
+        } catch (\InvalidArgumentException $e) {
+            code(400);
+            $this->jsonResponse("error", $e->getMessage());
+        }
+
+        if (array_key_exists('tipos_presentes', $data) && empty($filtros['tipos'])) {
+            code(400);
+            $this->jsonResponse("error", "Seleccione al menos un tipo de beneficiario.");
         }
 
         $modeloConsulta = new Consulta();
-        $datos = $modeloConsulta->obtenerDatosReporteMorbilidad($fechaInicio, $fechaFin);
-        if (!function_exists('imagecreatetruecolor')) {
-            throw new \RuntimeException('La extensión GD de PHP es necesaria para generar los gráficos del reporte.');
+        try {
+            $opciones = $modeloConsulta->obtenerOpcionesReporteMorbilidad();
+            foreach (['tipos' => 'id_tipo', 'nucleos' => 'id_nucleo', 'pnfs' => 'id_pnf'] as $filtro => $idKey) {
+                $idsDisponibles = array_map('intval', array_column($opciones[$filtro], $idKey));
+                if (array_diff($filtros[$filtro], $idsDisponibles)) {
+                    code(400);
+                    $this->jsonResponse("error", "Uno o más filtros seleccionados ya no están disponibles.");
+                }
+            }
+
+            $personas = $modeloConsulta->obtenerPersonasReporteMorbilidadPorCedulas($filtros['personas']);
+            if (count($personas) !== count($filtros['personas'])) {
+                code(400);
+                $this->jsonResponse("error", "Una o más personas seleccionadas ya no están disponibles.");
+            }
+
+            $nombresPorFiltro = [
+                'tipos' => ['opcion' => $opciones['tipos'], 'id' => 'id_tipo', 'nombre' => 'nombre_tipo'],
+                'nucleos' => ['opcion' => $opciones['nucleos'], 'id' => 'id_nucleo', 'nombre' => 'nombre_nucleo'],
+                'pnfs' => ['opcion' => $opciones['pnfs'], 'id' => 'id_pnf', 'nombre' => 'nombre_pnf']
+            ];
+            $resumenFiltros = [];
+            foreach ($nombresPorFiltro as $filtro => $configuracion) {
+                $nombresPorId = [];
+                foreach ($configuracion['opcion'] as $opcion) {
+                    $nombresPorId[(int)$opcion[$configuracion['id']]] = $opcion[$configuracion['nombre']];
+                }
+                $resumenFiltros[$filtro] = array_map(
+                    static fn($id) => $nombresPorId[$id],
+                    $filtros[$filtro]
+                );
+            }
+            $resumenFiltros['personas_count'] = count($personas);
+
+            $datos = $modeloConsulta->obtenerDatosReporteMorbilidad($fechaInicio, $fechaFin, $filtros);
+            $datos['filtros'] = $resumenFiltros;
+        } catch (\Throwable $e) {
+            error_log('Morbidity report generation failed: ' . $e->getMessage());
+            code(500);
+            $this->jsonResponse("error", "No se pudo generar el reporte de morbilidad.");
+        }
+
+        $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+        if (str_contains($accept, 'application/json') || isset($_GET['json'])) {
+            code(200);
+            $this->jsonResponse("ok", "Datos de reporte de morbilidad", $datos);
         }
 
         $usuario = (new Usuario())->login($_SESSION['cedula']);
         $usuarioData = $usuario['data'] ?? [];
         $nombreGenerador = trim(($usuarioData['nombre'] ?? '') . ' ' . ($usuarioData['apellido'] ?? ''));
         $nombreGenerador = $nombreGenerador !== '' ? $nombreGenerador : 'Médico de Guardia';
-        $escape = static fn($value): string => htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
-        $fechaInicioTexto = $escape(date('d/m/Y', strtotime($fechaInicio)));
-        $fechaFinTexto = $escape(date('d/m/Y', strtotime($fechaFin)));
-        $pacientesUnicos = count(array_unique(array_filter(array_column($datos['registros'], 'paciente_cedula'))));
-
-        $logoPath = dirname(__DIR__, 2) . '/public/assets/media/img/uptaeb.jpg';
-        $logoHtml = '<div style="width:55px;height:55px;background:#1e3a8a;color:#fff;font-weight:bold;font-size:16px;line-height:55px;text-align:center;border-radius:4px;">UPTAEB</div>';
-        if (is_file($logoPath)) {
-            $logoHtml = '<img src="data:image/jpeg;base64,' . base64_encode((string)file_get_contents($logoPath)) . '" style="height:55px;width:auto;max-width:80px;">';
+        $rolGenerador = trim((string)($usuarioData['nombre_rol'] ?? '')) ?: 'Sin rol asignado';
+        $cedulaDigitos = preg_replace('/\D+/', '', (string)($_SESSION['cedula'] ?? ''));
+        $cedulaGrupos = [];
+        for ($i = strlen($cedulaDigitos); $i > 0; $i -= 3) {
+            $ini = max(0, $i - 3);
+            array_unshift($cedulaGrupos, substr($cedulaDigitos, $ini, $i - $ini));
         }
+        $cedulaGenerador = $cedulaDigitos !== '' ? 'V-' . implode('.', $cedulaGrupos) : '';
+        $contenidoPdf = (new MorbilidadPdfService())->render(
+            $datos,
+            $fechaInicio,
+            $fechaFin,
+            $nombreGenerador,
+            $rolGenerador,
+            $cedulaGenerador
+        );
 
-        $rgbColores = [[59,130,246], [16,185,129], [245,158,11], [239,68,68], [139,92,246], [100,116,139], [236,72,153], [20,184,166]];
-        $hexColores = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b', '#ec4899', '#14b8a6'];
-        $prepararDatosPastel = static function (array $items, string $valueKey, string $labelKey, int $maxSlices = 5): array {
-            usort($items, static fn($a, $b) => (int)$b[$valueKey] <=> (int)$a[$valueKey]);
-            $total = array_sum(array_map(static fn($item) => (int)$item[$valueKey], $items));
-            if ($total <= 0) return [];
-
-            $result = [];
-            $otros = 0;
-            foreach ($items as $index => $item) {
-                if ($index < $maxSlices) {
-                    $value = (int)$item[$valueKey];
-                    $result[] = ['label' => $item[$labelKey], 'value' => $value, 'pct' => round($value / $total * 100)];
-                } else {
-                    $otros += (int)$item[$valueKey];
-                }
-            }
-            if ($otros > 0) {
-                $result[] = ['label' => 'Otros', 'value' => $otros, 'pct' => round($otros / $total * 100)];
-            }
-            return $result;
-        };
-        $generarPastelPNG = static function (array $chartData) use ($rgbColores): string {
-            $size = 400;
-            $image = imagecreatetruecolor($size, $size);
-            $white = imagecolorallocate($image, 255, 255, 255);
-            imagefill($image, 0, 0, $white);
-
-            if (empty($chartData)) {
-                $gray = imagecolorallocate($image, 148, 163, 184);
-                imagestring($image, 5, 170, 193, 'Sin datos', $gray);
-            } else {
-                $total = array_sum(array_column($chartData, 'value'));
-                $startAngle = 270;
-                $accumulated = 0;
-                foreach ($chartData as $index => $item) {
-                    $colorData = $rgbColores[$index % count($rgbColores)];
-                    $color = imagecolorallocate($image, ...$colorData);
-                    $accumulated += $item['value'];
-                    $endAngle = $index === count($chartData) - 1
-                        ? 630
-                        : 270 + (int)round($accumulated / $total * 360);
-                    imagefilledarc($image, 200, 200, 360, 360, $startAngle, $endAngle, $color, IMG_ARC_PIE);
-                    $startAngle = $endAngle;
-                }
-                $border = imagecolorallocate($image, 203, 213, 225);
-                imagearc($image, 200, 200, 360, 360, 0, 360, $border);
-            }
-
-            ob_start();
-            imagepng($image);
-            $png = base64_encode((string)ob_get_clean());
-            return $png;
-        };
-        $htmlLeyenda = static function (array $chartData) use ($hexColores, $escape): string {
-            if (empty($chartData)) return '<div style="font-size:7px;color:#94a3b8;text-align:center;padding:4px;">Sin datos</div>';
-            $html = '<table style="width:100%;border-collapse:collapse;margin-top:4px;">';
-            foreach ($chartData as $index => $item) {
-                $label = (string)$item['label'];
-                if (mb_strlen($label) > 22) $label = mb_substr($label, 0, 20) . '..';
-                $html .= '<tr><td style="width:8px;padding:1px 3px 1px 0;"><div style="width:6px;height:6px;background:' . $hexColores[$index % count($hexColores)] . ';"></div></td>'
-                    . '<td style="font-size:7px;color:#334155;font-weight:bold;padding:1px 2px;">' . $escape($label) . '</td>'
-                    . '<td style="font-size:7px;color:#64748b;text-align:right;padding:1px 0;white-space:nowrap;">' . (int)$item['value'] . ' (' . (int)$item['pct'] . '%)</td></tr>';
-            }
-            return $html . '</table>';
-        };
-
-        $datosBeneficiarios = $prepararDatosPastel($datos['tipos_beneficiario'], 'total', 'nombre_tipo');
-        $datosNucleos = $prepararDatosPastel($datos['nucleos'], 'total', 'nombre_nucleo');
-        $datosPnfs = $prepararDatosPastel($datos['pnfs'], 'total', 'nombre_pnf');
-        $imgBeneficiarios = $generarPastelPNG($datosBeneficiarios);
-        $imgNucleos = $generarPastelPNG($datosNucleos);
-        $imgPnfs = $generarPastelPNG($datosPnfs);
-        $topPatologias = array_slice($datos['patologias'], 0, 10);
-        $topCondiciones = array_slice($datos['condiciones_cronicas'], 0, 10);
-
-        $html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><style>
-            @page { margin: 24px 28px; }
-            body { font-family: Helvetica, Arial, sans-serif; color: #1e293b; font-size: 10px; line-height: 1.3; }
-            .hdr { width:100%; border-bottom:2px solid #1e3a8a; padding-bottom:6px; margin-bottom:8px; }
-            table { width:100%; border-collapse:collapse; } .hdr td { vertical-align:middle; }
-            .hdr-info { padding-left:10px; } .hdr-info h1 { font-size:12px; color:#1e3a8a; margin:0 0 2px; text-transform:uppercase; }
-            .hdr-info p { margin:0; color:#64748b; font-size:9.5px; font-weight:bold; } .hdr-meta { text-align:right; font-size:8.5px; color:#475569; line-height:1.4; }
-            .kpi-card { background:#f8fafc; border:1px solid #e2e8f0; padding:5px; text-align:center; }
-            .kpi-num { font-size:17px; font-weight:bold; color:#1e3a8a; } .kpi-lbl { font-size:7px; color:#64748b; text-transform:uppercase; font-weight:bold; }
-            .chart-cell { width:33.3%; text-align:center; border:1px solid #e2e8f0; padding:4px; vertical-align:top; }
-            .chart-title,.sec-title { font-weight:bold; font-size:8px; color:#1e3a8a; text-transform:uppercase; }
-            .cols-t td { width:50%; vertical-align:top; } .col-l { padding-right:10px; } .col-r { padding-left:10px; }
-            .sec-title { font-size:9px; color:#0f172a; border-bottom:1px solid #cbd5e1; padding-bottom:2px; margin:6px 0 4px; }
-            .dt th { background:#1e3a8a; color:#fff; text-align:left; padding:2px 4px; font-size:7px; text-transform:uppercase; }
-            .dt td { padding:2px 4px; border-bottom:1px solid #f1f5f9; font-size:7.5px; } .dt tr:nth-child(even) td { background:#f8fafc; }
-        </style></head><body>
-        <div class="hdr"><table><tr><td style="width:80px;">' . $logoHtml . '</td>
-        <td class="hdr-info"><h1>Universidad Polit&eacute;cnica Territorial Andr&eacute;s Eloy Blanco</h1><p>Servicio M&eacute;dico &mdash; Reporte de Morbilidad</p></td>
-        <td class="hdr-meta"><strong>Periodo:</strong> ' . $fechaInicioTexto . ' al ' . $fechaFinTexto . '<br><strong>Emisi&oacute;n:</strong> ' . date('d/m/Y H:i:s') . '<br><strong>Generado por:</strong> ' . $escape($nombreGenerador) . '</td></tr></table></div>
-        <table style="margin-bottom:8px;"><tr><td style="width:33%;padding-right:5px;"><div class="kpi-card"><div class="kpi-num">' . (int)$datos['total_consultas'] . '</div><div class="kpi-lbl">Consultas M&eacute;dicas</div></div></td>
-        <td style="width:34%;padding:0 3px;"><div class="kpi-card"><div class="kpi-num">' . count($datos['patologias']) . '</div><div class="kpi-lbl">Patolog&iacute;as Identificadas</div></div></td>
-        <td style="width:33%;padding-left:5px;"><div class="kpi-card"><div class="kpi-num">' . $pacientesUnicos . '</div><div class="kpi-lbl">Pacientes Atendidos</div></div></td></tr></table>
-        <table style="margin-bottom:8px;"><tr>
-        <td class="chart-cell"><div class="chart-title">Beneficiarios</div><img src="data:image/png;base64,' . $imgBeneficiarios . '" style="width:90px;height:90px;">' . $htmlLeyenda($datosBeneficiarios) . '</td>
-        <td class="chart-cell"><div class="chart-title">N&uacute;cleos / Sedes</div><img src="data:image/png;base64,' . $imgNucleos . '" style="width:90px;height:90px;">' . $htmlLeyenda($datosNucleos) . '</td>
-        <td class="chart-cell"><div class="chart-title">Programas (PNF)</div><img src="data:image/png;base64,' . $imgPnfs . '" style="width:90px;height:90px;">' . $htmlLeyenda($datosPnfs) . '</td></tr></table>
-        <table class="cols-t"><tr><td class="col-l"><div class="sec-title">Diagn&oacute;sticos CIE-10 m&aacute;s Comunes</div><table class="dt"><tr><th>C&oacute;digo</th><th>Patolog&iacute;a</th><th>Casos</th></tr>';
-        if (empty($topPatologias)) {
-            $html .= '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:6px;">No hay diagn&oacute;sticos</td></tr>';
-        } else {
-            foreach ($topPatologias as $patologia) {
-                $html .= '<tr><td style="font-weight:bold;color:#1e3a8a;">' . $escape($patologia['codigo_icd']) . '</td><td>' . $escape($patologia['patologia']) . '</td><td style="text-align:right;font-weight:bold;">' . (int)$patologia['total'] . '</td></tr>';
-            }
-        }
-        $html .= '</table></td><td class="col-r"><div class="sec-title">Condiciones M&eacute;dicas m&aacute;s Comunes</div><table class="dt"><tr><th>Condici&oacute;n</th><th>Pacientes</th></tr>';
-        if (empty($topCondiciones)) {
-            $html .= '<tr><td colspan="2" style="text-align:center;color:#94a3b8;padding:6px;">No hay condiciones</td></tr>';
-        } else {
-            foreach ($topCondiciones as $condicion) {
-                $html .= '<tr><td style="font-weight:bold;">' . $escape($condicion['nombre_condicion']) . '</td><td style="text-align:right;font-weight:bold;">' . (int)$condicion['total'] . '</td></tr>';
-            }
-        }
-        $html .= '</table></td></tr></table></body></html>';
-
-        $options = new Options();
-        $options->set('isHtml5ParserEnabled', true);
-        $options->set('isRemoteEnabled', false);
-        $options->set('defaultFont', 'Helvetica');
-        $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('A4', 'portrait');
-        $dompdf->render();
         $nombreArchivo = 'Reporte_Morbilidad_' . $fechaInicio . '_a_' . $fechaFin . '.pdf';
-        $contenidoPdf = $dompdf->output();
         header('Content-Type: application/pdf');
         header('Content-Disposition: inline; filename="' . $nombreArchivo . '"');
         header('Content-Length: ' . strlen($contenidoPdf));
         echo $contenidoPdf;
         exit();
+    }
+
+    private function normalizarIdsReporte(mixed $valores, string $campo): array {
+        if ($valores === null || $valores === '') {
+            return [];
+        }
+
+        if (!is_array($valores)) {
+            throw new \InvalidArgumentException("El filtro de {$campo} no es válido.");
+        }
+
+        $ids = [];
+        foreach ($valores as $valor) {
+            if (
+                (!is_int($valor) && !is_string($valor))
+                || !ctype_digit((string)$valor)
+                || (int)$valor < 1
+            ) {
+                throw new \InvalidArgumentException("El filtro de {$campo} contiene un valor no válido.");
+            }
+            $ids[] = (int)$valor;
+        }
+
+        return array_values(array_unique($ids));
     }
 
     public function buscarPatologia() {
@@ -412,5 +411,4 @@ class ConsultaController extends BaseController implements ContFace {
         $resultados = $modeloConsulta->obtenerCondicionesPaciente($ced);
         $this->jsonResponse("ok", "Resultados", $resultados ?: []);
     }
-
 }

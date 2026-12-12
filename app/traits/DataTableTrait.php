@@ -2,14 +2,12 @@
 namespace app\traits;
 
 trait DataTableTrait {
-    // Errores DataTables
     protected function sendDataTableError(int $status, string $message): void {
         http_response_code($status);
         echo json_encode(["error" => $message]);
         exit();
     }
 
-    // Parámetros DataTables
     protected function getDataTableParams(): array {
         $draw = max(1, (int)($_GET['draw'] ?? 1));
         $start = max(0, (int)($_GET['start'] ?? 0));
@@ -31,7 +29,6 @@ trait DataTableTrait {
         ];
     }
 
-    // Respuesta DataTables
     protected function sendDataTableResponse(int $draw, array $result): void {
         echo json_encode([
             "draw" => $draw,

@@ -25,7 +25,8 @@ class Config {
         }
 
         catch(PDOException $e) {
-            die("Error de conexión a la base de datos: " . $e->getMessage());
+            error_log('Database connection failed: ' . $e->getMessage());
+            throw new \RuntimeException('Database connection failed.');
         }
 
     }

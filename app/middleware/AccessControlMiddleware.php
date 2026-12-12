@@ -17,9 +17,11 @@ class AccessControlMiddleware {
 
     private const RUTAS_PROTEGIDAS = [
         "perfil",
+        "inicio",
         "usuarios",
         "consultas",
         "configuracion",
+        "morbilidad",
         "sesion",
         "condiciones",
         "oferta",
@@ -34,6 +36,13 @@ class AccessControlMiddleware {
         "buscar_condicion",
         "buscar_condiciones_paciente"
     ];
+
+    private function destinoSegunPermisos(array $permisosUsuario): string {
+        $tienePanel = !empty($permisosUsuario["gestionar_usuarios"])
+            || !empty($permisosUsuario["ver_consultas"])
+            || !empty($permisosUsuario["gestionar_roles_permisos"]);
+        return $tienePanel ? "inicio" : "perfil";
+    }
 
     public function handle(string $paginaActual): array {
         $permisosUsuario = array_fill_keys(self::PERMISOS, false);
@@ -64,13 +73,14 @@ class AccessControlMiddleware {
             $requierePermiso = [
                 "usuarios" => "gestionar_usuarios",
                 "consultas" => "ver_consultas",
+                "morbilidad" => "generar_reportes",
                 "oferta" => "gestionar_oferta_academica",
                 "sedes" => "gestionar_oferta_academica",
                 "sedes-carreras" => "gestionar_oferta_academica"
             ];
 
             if (isset($requierePermiso[$paginaActual]) && !$permisosUsuario[$requierePermiso[$paginaActual]]) {
-                header("Location: perfil");
+                header("Location: " . $this->destinoSegunPermisos($permisosUsuario));
                 exit();
             }
 
@@ -78,6 +88,17 @@ class AccessControlMiddleware {
                 $paginaActual === "configuracion"
                 && !$permisosUsuario["gestionar_roles_permisos"]
                 && !$permisosUsuario["gestionar_condiciones"]
+                && !$permisosUsuario["gestionar_oferta_academica"]
+            ) {
+                header("Location: " . $this->destinoSegunPermisos($permisosUsuario));
+                exit();
+            }
+
+            if (
+                $paginaActual === "inicio"
+                && !$permisosUsuario["gestionar_usuarios"]
+                && !$permisosUsuario["ver_consultas"]
+                && !$permisosUsuario["gestionar_roles_permisos"]
             ) {
                 header("Location: perfil");
                 exit();

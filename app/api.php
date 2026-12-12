@@ -6,6 +6,8 @@ $rutasApi = [
         "api/consultas/detalle"            => "ConsultaController@obtenerConsulta",
         "api/consultas/detalle/{id}"       => "ConsultaController@obtenerConsulta",
         "api/consultas/reporte-morbilidad" => "ConsultaController@generarReporteMorbilidad",
+        "api/consultas/reporte-morbilidad/opciones" => "ConsultaController@obtenerOpcionesReporteMorbilidad",
+        "api/consultas/reporte-morbilidad/personas" => "ConsultaController@buscarPersonasReporteMorbilidad",
         "api/consultas/patologias"         => "ConsultaController@buscarPatologia",
         "api/consultas/pacientes"          => "ConsultaController@buscarPaciente",
         "api/consultas/paciente/{cedula}"  => "ConsultaController@obtenerConsultasPaciente",
@@ -47,6 +49,9 @@ $rutasApi = [
         "api/pnfs"                         => "NucleoPnfController@actualizarPnf"
     ],
     "PATCH" => [
+        "api/users/me/password"          => "UserController@cambiarMiContrasena",
+        "api/users/me"                   => "UserController@actualizarMiPerfil",
+        "api/users/{id}/estado"          => "UserController@cambiarEstado",
     ],
     "DELETE" => [
         "api/users/{id}"                   => "UserController@eliminar",

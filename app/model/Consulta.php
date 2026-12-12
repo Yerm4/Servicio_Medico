@@ -7,17 +7,6 @@ use app\model\BaseModel;
 
 class Consulta extends BaseModel {
 
-    public function obtenerTodosLosUsuarios() {
-        try {
-            $sql = "SELECT cedula, nombre, apellido, tipo FROM usuarios WHERE activo = 1 ORDER BY apellido, nombre";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute();
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            return [];
-        }
-    }
-
     public function buscarUsuario($query) {
         try {
             $terminos = preg_split('/\s+/', trim((string)$query), -1, PREG_SPLIT_NO_EMPTY);
@@ -29,7 +18,13 @@ class Consulta extends BaseModel {
             $parametros = [];
             foreach ($terminos as $indice => $termino) {
                 $placeholder = ':termino' . $indice;
-                $condiciones[] = "(cedula LIKE {$placeholder} OR nombre LIKE {$placeholder} OR apellido LIKE {$placeholder})";
+                $grupo = "cedula LIKE {$placeholder} OR nombre LIKE {$placeholder} OR apellido LIKE {$placeholder}";
+                $digitos = preg_replace('/\D+/', '', $termino);
+                if ($digitos !== '' && $digitos !== $termino) {
+                    $grupo .= " OR CAST(cedula AS CHAR) LIKE :cedula{$indice}";
+                    $parametros[':cedula' . $indice] = '%' . $digitos . '%';
+                }
+                $condiciones[] = "({$grupo})";
                 $parametros[$placeholder] = '%' . $termino . '%';
             }
 
@@ -159,8 +154,11 @@ class Consulta extends BaseModel {
             $this->pdo->commit();
             return true;
         } catch (PDOException $e) {
-            $this->pdo->rollBack();
-            return "Error al registrar la consulta médica: " . $e->getMessage();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            error_log('Medical consultation registration failed: ' . $e->getMessage());
+            return false;
         }
     }
 
@@ -211,14 +209,26 @@ class Consulta extends BaseModel {
         $params = [];
 
         if ($search !== "") {
-            $where .= " AND (CAST(c.id_usuario AS CHAR) LIKE :search
-                OR u.nombre LIKE :search
-                OR u.apellido LIKE :search
-                OR m.nombre LIKE :search
-                OR m.apellido LIKE :search
-                OR c.motivo_de_visita LIKE :search
-                OR c.observaciones LIKE :search)";
-            $params[':search'] = '%' . $search . '%';
+            $condiciones = [];
+            $terminos = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            foreach ($terminos as $indice => $termino) {
+                $placeholder = ':termino' . $indice;
+                $grupo = "CAST(c.id_usuario AS CHAR) LIKE {$placeholder}
+                    OR u.nombre LIKE {$placeholder}
+                    OR u.apellido LIKE {$placeholder}
+                    OR m.nombre LIKE {$placeholder}
+                    OR m.apellido LIKE {$placeholder}
+                    OR c.motivo_de_visita LIKE {$placeholder}
+                    OR c.observaciones LIKE {$placeholder}";
+                $digitos = preg_replace('/\D+/', '', $termino);
+                if ($digitos !== '' && $digitos !== $termino) {
+                    $grupo .= " OR CAST(c.id_usuario AS CHAR) LIKE :cedula{$indice}";
+                    $params[':cedula' . $indice] = '%' . $digitos . '%';
+                }
+                $condiciones[] = "({$grupo})";
+                $params[$placeholder] = '%' . addcslashes($termino, '\\%_') . '%';
+            }
+            $where .= ' AND (' . implode(' AND ', $condiciones) . ')';
         }
 
         $sortColumns = [
@@ -365,8 +375,11 @@ class Consulta extends BaseModel {
             $this->pdo->commit();
             return true;
         } catch (PDOException $e) {
-            $this->pdo->rollBack();
-            return "Error al actualizar la consulta médica: " . $e->getMessage();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            error_log('Medical consultation update failed: ' . $e->getMessage());
+            return false;
         }
     }
 
@@ -418,12 +431,18 @@ class Consulta extends BaseModel {
             $parametros = [];
             foreach ($terminos as $indice => $termino) {
                 $placeholder = ':termino' . $indice;
-                $condiciones[] = "(c.id_usuario LIKE {$placeholder}
+                $grupo = "c.id_usuario LIKE {$placeholder}
                     OR u.nombre LIKE {$placeholder}
                     OR u.apellido LIKE {$placeholder}
                     OR m.nombre LIKE {$placeholder}
                     OR m.apellido LIKE {$placeholder}
-                    OR c.motivo_de_visita LIKE {$placeholder})";
+                    OR c.motivo_de_visita LIKE {$placeholder}";
+                $digitos = preg_replace('/\D+/', '', $termino);
+                if ($digitos !== '' && $digitos !== $termino) {
+                    $grupo .= " OR CAST(c.id_usuario AS CHAR) LIKE :cedula{$indice}";
+                    $parametros[':cedula' . $indice] = '%' . $digitos . '%';
+                }
+                $condiciones[] = "({$grupo})";
                 $parametros[$placeholder] = '%' . $termino . '%';
             }
 
@@ -470,7 +489,7 @@ class Consulta extends BaseModel {
         try {
             $sql = "SELECT c.id, c.id_usuario, c.id_medico, c.motivo_de_visita, c.observaciones, c.medicamento_suministrado, c.fecha_consulta,
                            u.nombre AS paciente_nombre, u.apellido AS paciente_apellido,
-                           m.nombre AS medico_nombre, m.apellido AS medico_apellido 
+                           m.nombre AS medico_nombre, m.apellido AS medico_apellido, m.cedula AS medico_cedula
                     FROM consulta_medica c
                     LEFT JOIN usuarios u ON c.id_usuario = u.cedula
                     LEFT JOIN usuarios m ON c.id_medico = m.cedula
@@ -504,8 +523,16 @@ class Consulta extends BaseModel {
 
     public function obtenerEstadisticasDashboard() {
         try {
-            $sqlConsultas = "SELECT COUNT(*) FROM consulta_medica";
-            $totalConsultas = (int)$this->pdo->query($sqlConsultas)->fetchColumn();
+            $sqlConsultas = "SELECT
+                    COUNT(*) AS total_consultas,
+                    COUNT(DISTINCT id_usuario) AS pacientes_atendidos,
+                    SUM(CASE
+                        WHEN fecha_consulta >= CURDATE()
+                            AND fecha_consulta < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+                        THEN 1 ELSE 0
+                    END) AS consultas_hoy
+                FROM consulta_medica";
+            $estadisticasConsultas = $this->pdo->query($sqlConsultas)->fetch(PDO::FETCH_ASSOC) ?: [];
 
             $sqlUsuarios = "SELECT COUNT(*) FROM usuarios";
             $totalUsuarios = (int)$this->pdo->query($sqlUsuarios)->fetchColumn();
@@ -514,29 +541,128 @@ class Consulta extends BaseModel {
             $totalCondiciones = (int)$this->pdo->query($sqlCondiciones)->fetchColumn();
 
             return [
-                'total_consultas' => $totalConsultas,
+                'total_consultas' => (int)($estadisticasConsultas['total_consultas'] ?? 0),
+                'pacientes_atendidos' => (int)($estadisticasConsultas['pacientes_atendidos'] ?? 0),
+                'consultas_hoy' => (int)($estadisticasConsultas['consultas_hoy'] ?? 0),
                 'total_usuarios' => $totalUsuarios,
                 'total_condiciones' => $totalCondiciones
             ];
         } catch (PDOException $e) {
             return [
                 'total_consultas' => 0,
+                'pacientes_atendidos' => 0,
+                'consultas_hoy' => 0,
                 'total_usuarios' => 0,
                 'total_condiciones' => 0
             ];
         }
     }
 
-    public function obtenerDatosReporteMorbilidad($fechaInicio, $fechaFin) {
+    public function obtenerOpcionesReporteMorbilidad(): array {
+        $tiposStmt = $this->pdo->query("SELECT id_tipo, nombre_tipo FROM lista_tipos ORDER BY nombre_tipo");
+        $nucleosStmt = $this->pdo->query("SELECT id_nucleo, nombre_nucleo FROM lista_nucleos WHERE estado = 1 ORDER BY nombre_nucleo");
+        $pnfsStmt = $this->pdo->query("SELECT id_pnf, nombre_pnf FROM lista_pnfs WHERE estado = 1 ORDER BY nombre_pnf");
+
+        return [
+            'tipos' => $tiposStmt->fetchAll(PDO::FETCH_ASSOC),
+            'nucleos' => $nucleosStmt->fetchAll(PDO::FETCH_ASSOC),
+            'pnfs' => $pnfsStmt->fetchAll(PDO::FETCH_ASSOC)
+        ];
+    }
+
+    public function buscarPersonasReporteMorbilidad(string $query): array {
+        $terminos = preg_split('/\s+/', trim($query), -1, PREG_SPLIT_NO_EMPTY);
+        if (empty($terminos)) {
+            return [];
+        }
+
+        $condiciones = [];
+        $parametros = [];
+        foreach ($terminos as $indice => $termino) {
+            $placeholder = ':termino' . $indice;
+            $condiciones[] = "(CAST(cedula AS CHAR) LIKE {$placeholder} OR nombre LIKE {$placeholder} OR apellido LIKE {$placeholder})";
+            $parametros[$placeholder] = '%' . $termino . '%';
+        }
+
+        $sql = "SELECT cedula, nombre, apellido FROM usuarios
+                WHERE activo = 1 AND " . implode(' AND ', $condiciones) . "
+                ORDER BY apellido, nombre
+                LIMIT 10";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($parametros);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerPersonasReporteMorbilidadPorCedulas(array $cedulas): array {
+        if (empty($cedulas)) {
+            return [];
+        }
+
+        $placeholders = [];
+        $parametros = [];
+        foreach (array_values($cedulas) as $indice => $cedula) {
+            $placeholder = ':cedula' . $indice;
+            $placeholders[] = $placeholder;
+            $parametros[$placeholder] = $cedula;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT cedula, nombre, apellido FROM usuarios
+             WHERE activo = 1 AND cedula IN (" . implode(', ', $placeholders) . ")"
+        );
+        $stmt->execute($parametros);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function obtenerDatosReporteMorbilidad(string $fechaInicio, string $fechaFin, array $filtros = []): array {
         try {
             $fInicio = $fechaInicio . ' 00:00:00';
             $fFin = $fechaFin . ' 23:59:59';
+            $filtros = array_merge([
+                'tipos' => [],
+                'nucleos' => [],
+                'pnfs' => [],
+                'personas' => []
+            ], $filtros);
+            $joinsPaciente = "JOIN usuarios p ON c.id_usuario = p.cedula
+                LEFT JOIN pnfs_usuarios pu ON p.cedula = pu.cedula_usuario";
+            $construirWhere = static function (string $sufijo) use ($fInicio, $fFin, $filtros): array {
+                $where = ["c.fecha_consulta BETWEEN :inicio_{$sufijo} AND :fin_{$sufijo}"];
+                $parametros = [
+                    ":inicio_{$sufijo}" => $fInicio,
+                    ":fin_{$sufijo}" => $fFin
+                ];
+                $columnas = [
+                    'tipos' => ['p.tipo', 'tipo'],
+                    'nucleos' => ['pu.nucleo_id', 'nucleo'],
+                    'pnfs' => ['pu.pnf_id', 'pnf'],
+                    'personas' => ['p.cedula', 'persona']
+                ];
 
-            $sqlTotal = "SELECT COUNT(*) FROM consulta_medica WHERE fecha_consulta BETWEEN :inicio AND :fin";
+                foreach ($columnas as $clave => [$columna, $prefijo]) {
+                    if (empty($filtros[$clave])) {
+                        continue;
+                    }
+
+                    $placeholders = [];
+                    foreach (array_values($filtros[$clave]) as $indice => $valor) {
+                        $placeholder = ":{$prefijo}_{$sufijo}_{$indice}";
+                        $placeholders[] = $placeholder;
+                        $parametros[$placeholder] = $valor;
+                    }
+                    $where[] = $columna . ' IN (' . implode(', ', $placeholders) . ')';
+                }
+
+                return [implode(' AND ', $where), $parametros];
+            };
+
+            [$where, $params] = $construirWhere('total');
+            $sqlTotal = "SELECT COUNT(*) FROM consulta_medica c {$joinsPaciente} WHERE {$where}";
             $stmtTotal = $this->pdo->prepare($sqlTotal);
-            $stmtTotal->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtTotal->execute($params);
             $totalConsultas = (int)$stmtTotal->fetchColumn();
 
+            [$where, $params] = $construirWhere('registros');
             $sqlRegistros = "SELECT c.id, c.fecha_consulta, c.motivo_de_visita, c.medicamento_suministrado,
                                 p.cedula AS paciente_cedula, p.nombre AS paciente_nombre, p.apellido AS paciente_apellido,
                                 t.nombre_tipo AS paciente_tipo,
@@ -550,13 +676,13 @@ class Consulta extends BaseModel {
                                     JOIN lista_sintomas ls ON sc.id_sintoma = ls.id_sintoma
                                     WHERE sc.id_consulta = c.id) AS sintomas_str
                             FROM consulta_medica c
-                            LEFT JOIN usuarios p ON c.id_usuario = p.cedula
+                            {$joinsPaciente}
                             LEFT JOIN lista_tipos t ON p.tipo = t.id_tipo
                             LEFT JOIN usuarios m ON c.id_medico = m.cedula
-                            WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                            WHERE {$where}
                             ORDER BY c.fecha_consulta DESC";
             $stmtReg = $this->pdo->prepare($sqlRegistros);
-            $stmtReg->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtReg->execute($params);
             $registros = [];
             while ($row = $stmtReg->fetch(PDO::FETCH_ASSOC)) {
                 $diagnosticos = [];
@@ -575,61 +701,66 @@ class Consulta extends BaseModel {
                 $registros[] = $row;
             }
 
+            [$where, $params] = $construirWhere('tipos');
             $sqlTipos = "SELECT t.nombre_tipo, COUNT(c.id) as total
                     FROM consulta_medica c
-                    JOIN usuarios p ON c.id_usuario = p.cedula
+                    {$joinsPaciente}
                     JOIN lista_tipos t ON p.tipo = t.id_tipo
-                    WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                    WHERE {$where}
                     GROUP BY t.id_tipo, t.nombre_tipo
                     ORDER BY total DESC";
             $stmtTipos = $this->pdo->prepare($sqlTipos);
-            $stmtTipos->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtTipos->execute($params);
             $tiposBeneficiario = $stmtTipos->fetchAll(PDO::FETCH_ASSOC);
 
+            [$where, $params] = $construirWhere('pnfs');
             $sqlPnfs = "SELECT pnf.nombre_pnf, COUNT(c.id) as total
                     FROM consulta_medica c
-                    JOIN usuarios p ON c.id_usuario = p.cedula
-                    JOIN pnfs_usuarios pu ON p.cedula = pu.cedula_usuario
+                    {$joinsPaciente}
                     JOIN lista_pnfs pnf ON pu.pnf_id = pnf.id_pnf
-                    WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                    WHERE {$where}
                     GROUP BY pnf.id_pnf, pnf.nombre_pnf
                     ORDER BY total DESC";
             $stmtPnfs = $this->pdo->prepare($sqlPnfs);
-            $stmtPnfs->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtPnfs->execute($params);
             $pnfs = $stmtPnfs->fetchAll(PDO::FETCH_ASSOC);
 
+            [$where, $params] = $construirWhere('nucleos');
             $sqlNucleos = "SELECT n.nombre_nucleo, COUNT(c.id) as total
                     FROM consulta_medica c
-                    JOIN usuarios p ON c.id_usuario = p.cedula
-                    JOIN pnfs_usuarios pu ON p.cedula = pu.cedula_usuario
+                    {$joinsPaciente}
                     JOIN lista_nucleos n ON pu.nucleo_id = n.id_nucleo
-                    WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                    WHERE {$where}
                     GROUP BY n.id_nucleo, n.nombre_nucleo
                     ORDER BY total DESC";
             $stmtNucleos = $this->pdo->prepare($sqlNucleos);
-            $stmtNucleos->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtNucleos->execute($params);
             $nucleos = $stmtNucleos->fetchAll(PDO::FETCH_ASSOC);
 
+            [$where, $params] = $construirWhere('patologias');
             $sqlPatologias = "SELECT pat.codigo_icd, pat.patologia, COUNT(dc.id_consulta) as total
                     FROM diagnosticos_consulta dc
                     JOIN consulta_medica c ON dc.id_consulta = c.id
+                    {$joinsPaciente}
                     JOIN lista_patologias pat ON dc.codigo_icd_diagnostico = pat.codigo_icd
-                    WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                    WHERE {$where}
                     GROUP BY pat.codigo_icd, pat.patologia
                     ORDER BY total DESC";
             $stmtPat = $this->pdo->prepare($sqlPatologias);
-            $stmtPat->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtPat->execute($params);
             $patologias = $stmtPat->fetchAll(PDO::FETCH_ASSOC);
 
+            [$where, $params] = $construirWhere('condiciones');
             $sqlCondiciones = "SELECT lc.nombre_condicion, COUNT(DISTINCT c.id) as total
                     FROM consulta_medica c
+                    {$joinsPaciente}
                     JOIN condiciones_usuarios cu ON c.id_usuario = cu.cedula_usuario
                     JOIN lista_condiciones lc ON cu.id_condicion = lc.id
-                    WHERE c.fecha_consulta BETWEEN :inicio AND :fin
+                    WHERE {$where}
                     GROUP BY lc.id, lc.nombre_condicion
                     ORDER BY total DESC";
             $stmtCond = $this->pdo->prepare($sqlCondiciones);
-            $stmtCond->execute([':inicio' => $fInicio, ':fin' => $fFin]);
+            $stmtCond->execute($params);
             $condicionesCronicas = $stmtCond->fetchAll(PDO::FETCH_ASSOC);
 
             return [
@@ -642,21 +773,9 @@ class Consulta extends BaseModel {
                 'condiciones_cronicas' => $condicionesCronicas
             ];
         } catch (PDOException $e) {
-            return [
-                'total_consultas' => 0,
-                'registros' => [],
-                'tipos_beneficiario' => [],
-                'pnfs' => [],
-                'nucleos' => [],
-                'patologias' => [],
-                'condiciones_cronicas' => []
-            ];
+            error_log('Morbidity report query failed: ' . $e->getMessage());
+            throw new \RuntimeException('No se pudieron consultar los datos del reporte de morbilidad.', 0, $e);
         }
     }
 
-    public function userIsLogged() {
-        $stmtUser = $this->db->prepare("SELECT nombre, apellido FROM usuarios WHERE cedula = :cedula"); # ARREGLAR 219
-        $stmtUser->execute([':cedula' => (int)$_SESSION['cedula']]);
-        return $stmtUser->fetch(\PDO::FETCH_ASSOC);
-    }
 }

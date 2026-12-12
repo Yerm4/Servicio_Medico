@@ -2,19 +2,19 @@
 
 namespace app\controller;
 
-use app\model\Usuario;
-use app\controller\BaseController;
 use app\face\ContFace;
 use app\traits\DataTableTrait;
 
+use app\model\Usuario;
+
 class UserController extends BaseController implements ContFace {
     use DataTableTrait;
-
 
     public function login() {
         $data = $this->getRequestData();
 
         $cedula = cleanValue($data, "cedula");
+        $cedula = preg_replace('/\D+/', '', (string)$cedula);
         $password = cleanValue($data, "password");
 
         if (empty($cedula) || empty($password)) {
@@ -22,7 +22,7 @@ class UserController extends BaseController implements ContFace {
             $this->jsonResponse("error", "Parece que intentaste enviar un campo vacío");
         }
 
-        if (strlen($password) > 20) {
+        if (strlen($password) > 64) {
             code(400);
             $this->jsonResponse("error", "Contraseña invalida");
         }
@@ -33,22 +33,49 @@ class UserController extends BaseController implements ContFace {
             $this->jsonResponse("error", "Cédula inválida");
         }
 
-        $model = new Usuario();$result = $model->login($cedula);
-        $data =$result["data"] ?? null;
+        $model = new Usuario();
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+
+        $bloqueo = $model->obtenerBloqueoIntentos($cedula, $ip);
+        if ($bloqueo && (int)($bloqueo['restante_segundos'] ?? 0) > 0) {
+            $restante = (int)$bloqueo['restante_segundos'];
+            code(429);
+            $this->jsonResponse("error", "Demasiados intentos. Espera {$restante} segundos.", ['retry_after' => $restante]);
+        }
+
+        $result = $model->login($cedula);
+        $data = $result["data"] ?? null;
         if ($result["status"] !== "ok" || !$data) {
+            $model->registrarFalloLogin($cedula, $ip);
             code(401);
             $this->jsonResponse("error", "Usuario o contraseña incorrectos");
         }
 
-        $passwordCoincide = password_verify($password,$data["contrasena"]) || ($data["contrasena"] === $password);
-        if ($passwordCoincide) {
-            session_regenerate_id(true);
-            $_SESSION["cedula"] = $data["cedula"];
-            $this->jsonResponse("ok", "Logueado", null, "perfil");
-        } else {
+        $passwordCoincide = password_verify($password, $data["contrasena"]);
+        if (!$passwordCoincide) {
+            $model->registrarFalloLogin($cedula, $ip);
+            $bloqueo = $model->obtenerBloqueoIntentos($cedula, $ip);
+            $restante = (int)($bloqueo['restante_segundos'] ?? 0);
+            if ($restante > 0) {
+                code(429);
+                $this->jsonResponse("error", "Demasiados intentos. Espera {$restante} segundos.", ['retry_after' => $restante]);
+            }
             code(401);
             $this->jsonResponse("error", "Usuario o contraseña incorrectos");
         }
+
+        if (!empty($data['debe_cambiar_clave']) && !empty($data['clave_vencida'])) {
+            code(403);
+            $this->jsonResponse("error", "Cuenta pendiente de activación. Contacta al servicio.");
+        }
+
+        $model->limpiarIntentosLogin($cedula, $ip);
+        $autorizacion = $model->obtenerAutorizacionUsuario((string)$data["cedula"]);
+        $permisos = $autorizacion['permisos'] ?? [];
+        $destino = !empty(array_intersect($permisos, ['gestionar_usuarios', 'ver_consultas', 'gestionar_roles_permisos'])) ? 'inicio' : 'perfil';
+        session_regenerate_id(true);
+        $_SESSION["cedula"] = $data["cedula"];
+        $this->jsonResponse("ok", "Logueado", null, $destino);
     }
 
     public function registrar($id = null) {
@@ -62,6 +89,7 @@ class UserController extends BaseController implements ContFace {
         $data = $this->getRequestData();
 
         $cedula                     = cleanValue($data, "cedula");
+        $cedula                     = preg_replace('/\D+/', '', (string)$cedula);
         $nombre                     = cleanValue($data, "nombre");
         $apellido                   = cleanValue($data, "apellido");
         $tipo                       = cleanValue($data, "tipo");
@@ -105,9 +133,19 @@ class UserController extends BaseController implements ContFace {
 
         $modeloPaciente = new Usuario();
 
+        $esPublico = empty($_SESSION['cedula']);
+        $contrasenaPlana = null;
+        if ($esPublico) {
+            $contrasenaPlana = cleanValue($data, "contrasena");
+            if (!$contrasenaPlana || !$this->contrasenaCumplePolicy($contrasenaPlana)) {
+                code(400);
+                $this->jsonResponse("error", "La contraseña debe tener mínimo 8 caracteres, una letra y un número.");
+            }
+        }
+
         $resultado = $modeloPaciente->registrar($cedula, $nombre,$apellido, $tipo,$fecha_nacimiento, 
             $tlfprincipal,$tlfemergencia, $nombre_contacto_emergencia,$sexo, 
-            $direccion,$rol, $nucleo_id,$pnf_id
+            $direccion,$rol, $nucleo_id,$pnf_id, $contrasenaPlana
         );
 
         if ($resultado["status"] === "ok") {
@@ -117,13 +155,92 @@ class UserController extends BaseController implements ContFace {
             } else {
                 session_regenerate_id(true);
                 $_SESSION["cedula"] = $cedula;
+                $autorizacion = $modeloPaciente->obtenerAutorizacionUsuario((string)$cedula);
+                $permisos = $autorizacion['permisos'] ?? [];
+                $destino = !empty(array_intersect($permisos, ['gestionar_usuarios', 'ver_consultas', 'gestionar_roles_permisos'])) ? 'inicio' : 'perfil';
                 code(201);
-                $this->jsonResponse("ok", $resultado["message"] ?? "Usuario registrado con éxito");
+                $this->jsonResponse("ok", $resultado["message"] ?? "Usuario registrado con éxito", null, $destino);
             }
         } else {
             code(400);
             $this->jsonResponse("error", $resultado["message"] ?? $resultado["msg"] ?? "Error al registrar el usuario");
         }
+    }
+
+    private function contrasenaCumplePolicy($contrasena): bool {
+        return is_string($contrasena)
+            && strlen($contrasena) >= 8
+            && strlen($contrasena) <= 64
+            && preg_match('/\p{L}/u', $contrasena) === 1
+            && preg_match('/\d/', $contrasena) === 1;
+    }
+
+    public function cambiarMiContrasena() {
+        $this->requireLogin("Debe iniciar sesión para cambiar su contraseña");
+
+        $data = $this->getRequestData();
+        $nueva = cleanValue($data, "nueva");
+        if (!$nueva || !$this->contrasenaCumplePolicy($nueva)) {
+            code(400);
+            $this->jsonResponse("error", "La contraseña debe tener mínimo 8 caracteres, una letra y un número.");
+        }
+
+        $cedula = (string)($_SESSION['cedula'] ?? '');
+        $modelo = new Usuario();
+        $usuario = $modelo->obtenerPorCedula($cedula);
+        if (!$usuario) {
+            code(404);
+            $this->jsonResponse("error", "Usuario no encontrado.");
+        }
+
+        if (empty($usuario['debe_cambiar_clave'])) {
+            $actual = cleanValue($data, "actual");
+            if (!$actual || !password_verify($actual, $usuario['contrasena'])) {
+                code(401);
+                $this->jsonResponse("error", "La contraseña actual no coincide.");
+            }
+        }
+
+        $modelo->actualizarContrasena($cedula, password_hash($nueva, PASSWORD_ARGON2I), 0, null);
+        session_regenerate_id(true);
+        $this->jsonResponse("ok", "Contraseña actualizada.");
+    }
+
+    public function actualizarMiPerfil() {
+        $this->requireLogin("Debe iniciar sesión para actualizar sus datos");
+
+        $data = $this->getRequestData();
+        $campos = [];
+
+        foreach (['nombre', 'apellido'] as $campo) {
+            if (array_key_exists($campo, $data)) {
+                $valor = cleanValue($data, $campo);
+                if ($valor === null || strlen($valor) > 30) {
+                    code(400);
+                    $this->jsonResponse("error", "Nombre y apellido son obligatorios (máx. 30 caracteres).");
+                }
+                $campos[$campo] = $valor;
+            }
+        }
+
+        foreach (['tlfprincipal', 'tlfemergencia', 'nombre_contacto_emergencia', 'direccion'] as $campo) {
+            if (array_key_exists($campo, $data)) {
+                $campos[$campo] = cleanValue($data, $campo) ?? '';
+            }
+        }
+
+        if (!$campos) {
+            code(400);
+            $this->jsonResponse("error", "Sin cambios.");
+        }
+
+        $modelo = new Usuario();
+        if (!$modelo->actualizarDatosPropios((string)($_SESSION['cedula'] ?? ''), $campos)) {
+            code(400);
+            $this->jsonResponse("error", "No se pudo guardar.");
+        }
+
+        $this->jsonResponse("ok", "Datos actualizados.");
     }
 
     public function actualizar($id = null) {
@@ -132,6 +249,7 @@ class UserController extends BaseController implements ContFace {
         $data =$this->getRequestData();
 
         $cedula                     = cleanValue($data, "cedula");
+        $cedula                     = preg_replace('/\D+/', '', (string)$cedula);
         $nombre                     = cleanValue($data, "nombre");
         $apellido                   = cleanValue($data, "apellido");
         $tipo                       = cleanValue($data, "tipo");
@@ -143,6 +261,9 @@ class UserController extends BaseController implements ContFace {
         $direccion                  = cleanValue($data, "direccion") ?? '';
 
         $userModel = new Usuario();
+        if ((string)$_SESSION['cedula'] === (string)$cedula && !$this->checkPerm('gestionar_usuarios', $userModel)) {
+            $this->actualizarMiPerfil();
+        }
         if ((string)$_SESSION['cedula'] !== (string)$cedula && !$this->checkPerm('gestionar_usuarios', $userModel)) {
             code(403);
             $this->jsonResponse("error", "No tiene permisos para actualizar este usuario");
@@ -171,8 +292,14 @@ class UserController extends BaseController implements ContFace {
             $this->jsonResponse("error", "El nombre y el apellido no pueden exceder los 30 caracteres");
         }
 
+        $contrasenaPlana = cleanValue($data, "contrasena");
+        if ($contrasenaPlana !== null && !$this->contrasenaCumplePolicy($contrasenaPlana)) {
+            code(400);
+            $this->jsonResponse("error", "La contraseña debe tener mínimo 8 caracteres, una letra y un número.");
+        }
+
         $guardado = $userModel->actualizarUsuarioCompleto($cedula, $nombre,$apellido, $tipo,$fecha_nacimiento, 
-            $tlfprincipal,$nombre_contacto_emergencia, $tlfemergencia,$sexo, $direccion,$rol, $nucleo_id,$pnf_id
+            $tlfprincipal,$nombre_contacto_emergencia, $tlfemergencia,$sexo, $direccion,$rol, $nucleo_id,$pnf_id, $contrasenaPlana
         );
 
         if (is_array($guardado) && ($guardado["status"] === "ok" || $guardado["status"] === "success")) {
@@ -282,6 +409,29 @@ class UserController extends BaseController implements ContFace {
         }
     }
 
+    public function cambiarEstado($id = null) {
+        $this->requireLogin();
+        $this->requirePermission("gestionar_usuarios", "No tiene permisos para modificar el estado de usuarios");
+
+        $data = $this->getRequestData();
+        $cedula = cleanString($id ?? '');
+        $activo = $data['activo'] ?? null;
+
+        if ($cedula === '' || !is_scalar($activo) || !in_array((string)$activo, ['0', '1'], true)) {
+            code(400);
+            $this->jsonResponse("error", "Cédula o estado de usuario inválido");
+        }
+
+        $resultado = (new Usuario())->cambiarEstadoUsuario($cedula, (int)$activo);
+        if (($resultado['status'] ?? '') === 'ok') {
+            code(200);
+            $this->jsonResponse("ok", $resultado['message']);
+        }
+
+        code(($resultado['message'] ?? '') === 'No se encontró ese usuario' ? 404 : 500);
+        $this->jsonResponse("error", $resultado['message'] ?? "No se pudo actualizar el estado del usuario");
+    }
+
     public function registrarRol() {
         $this->requirePermission("gestionar_roles_permisos", "No tiene permisos para administrar roles y permisos");
 
@@ -363,7 +513,7 @@ class UserController extends BaseController implements ContFace {
         }
 
         code(200);
-        $this->jsonResponse("ok", "¡Roles y permisos actualizados con éxito!");
+        $this->jsonResponse("ok", "¡Permisos actualizados con éxito!");
     }
 
     public function guardarConfiguracion() {
@@ -395,7 +545,7 @@ class UserController extends BaseController implements ContFace {
     }
 
     public function verificarCedula($cedula) {
-        $cedula = cleanString($cedula);
+        $cedula = preg_replace('/\D+/', '', (string)cleanString($cedula));
 
         $model = new Usuario();
         $resp = $model->verificarCedula($cedula);

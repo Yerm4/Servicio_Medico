@@ -10,14 +10,13 @@ class BaseController {
     use ModelResponseTrait;
 
     private $requestData = null;
-    
+
     protected function jsonResponse($status, $message = "", $data = null, $redirect = null) {
         header("Content-Type: application/json; charset=UTF-8");
         echo json_encode($this->response($status, $message, $data, $redirect));
         exit();
     }
 
-    // Acceso a controladores
     protected function requireLogin(string $message = "Debe iniciar sesión"): void {
         if (!$this->isAuthenticated()) {
             unset($_SESSION['cedula']);

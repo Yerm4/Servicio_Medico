@@ -9,7 +9,7 @@ use app\traits\ModelResponseTrait;
 class Usuario extends BaseModel {
 
     use ModelResponseTrait;
-    public function registrar($cedula, $nombre, $apellido, $tipo, $fecha_nacimiento, $tlfprincipal, $tlfemergencia, $nombre_contacto_emergencia, $sexo, $direccion = '', $rol = null, $nucleo_id = null, $pnf_id = null) {
+    public function registrar($cedula, $nombre, $apellido, $tipo, $fecha_nacimiento, $tlfprincipal, $tlfemergencia, $nombre_contacto_emergencia, $sexo, $direccion = '', $rol = null, $nucleo_id = null, $pnf_id = null, $contrasenaPlana = null) {
         try {
             $stmtCheck = $this->pdo->prepare("SELECT activo FROM usuarios WHERE cedula = :cedula LIMIT 1");
             $stmtCheck->execute([':cedula' => $cedula]);
@@ -17,17 +17,29 @@ class Usuario extends BaseModel {
     
             if ($usuarioExistente) {
                 if ((int)$usuarioExistente['activo'] === 0) {
-                    $stmtActivar = $this->pdo->prepare("UPDATE usuarios SET activo = 1 WHERE cedula = :cedula");
-                    $stmtActivar->execute([':cedula' => $cedula]);
-    
+                    if ($contrasenaPlana !== null) {
+                        $stmtActivar = $this->pdo->prepare("UPDATE usuarios SET activo = 1, contrasena = :hash, debe_cambiar_clave = 0, clave_temporal_expira = NULL WHERE cedula = :cedula");
+                        $stmtActivar->execute([':cedula' => $cedula, ':hash' => password_hash($contrasenaPlana, PASSWORD_ARGON2I)]);
+                    } else {
+                        $stmtActivar = $this->pdo->prepare("UPDATE usuarios SET activo = 1, contrasena = :hash, debe_cambiar_clave = 1, clave_temporal_expira = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE cedula = :cedula");
+                        $stmtActivar->execute([':cedula' => $cedula, ':hash' => password_hash($cedula . 'uptaeb', PASSWORD_ARGON2I)]);
+                    }
+
                     return $this->response('ok', 'El usuario ha sido reactivado con éxito');
                 }
-    
+
                 return $this->response('error', 'El usuario ya se encuentra registrado');
             }
-    
-            $contrasenaCreada = $cedula . 'uptaeb';
-            $contrasenaEncriptada = password_hash($contrasenaCreada, PASSWORD_ARGON2I);
+
+            if ($contrasenaPlana !== null) {
+                $contrasenaEncriptada = password_hash($contrasenaPlana, PASSWORD_ARGON2I);
+                $debeCambiarClave = 0;
+                $claveTemporalExpira = null;
+            } else {
+                $contrasenaEncriptada = password_hash($cedula . 'uptaeb', PASSWORD_ARGON2I);
+                $debeCambiarClave = 1;
+                $claveTemporalExpira = date('Y-m-d H:i:s', strtotime('+30 days'));
+            }
     
             if ($rol === null) {
                 $rol = $this->obtenerRolDefecto();
@@ -35,22 +47,23 @@ class Usuario extends BaseModel {
     
             $this->pdo->beginTransaction();
     
-            $stmtUsuario = $this->pdo->prepare("INSERT INTO usuarios (cedula, nombre, apellido, contrasena, tipo, fecha_nacimiento, tlfprincipal, tlfemergencia, nombre_contacto_emergencia, sexo, direccion, rol) 
-            VALUES (:cedula, :nombre, :apellido, :contrasena, :tipo, :fecha_nacimiento, :tlfprincipal, :tlfemergencia, :nombre_contacto_emergencia, :sexo, :direccion, :rol)");
-            $stmtUsuario->execute([
-                ':cedula'                     => (int)$cedula, 
-                ':nombre'                     => $nombre,
-                ':apellido'                   => $apellido,
-                ':contrasena'                 => $contrasenaEncriptada,
-                ':tipo'                       => (int)$tipo,
-                ':fecha_nacimiento'          => $fecha_nacimiento,
-                ':tlfprincipal'               => $tlfprincipal,
-                ':tlfemergencia'              => $tlfemergencia,
-                ':nombre_contacto_emergencia' => $nombre_contacto_emergencia,
-                ':sexo'                       => (int)$sexo,
-                ':direccion'                  => $direccion,
-                ':rol'                        => (int)$rol
-            ]);
+            $stmtUsuario = $this->pdo->prepare("INSERT INTO usuarios (cedula, nombre, apellido, contrasena, debe_cambiar_clave, clave_temporal_expira, tipo, fecha_nacimiento, tlfprincipal, tlfemergencia, nombre_contacto_emergencia, sexo, direccion, rol) 
+            VALUES (:cedula, :nombre, :apellido, :contrasena, :debe_cambiar_clave, :clave_temporal_expira, :tipo, :fecha_nacimiento, :tlfprincipal, :tlfemergencia, :nombre_contacto_emergencia, :sexo, :direccion, :rol)");
+            $stmtUsuario->bindValue(':cedula', (int)$cedula, PDO::PARAM_INT);
+            $stmtUsuario->bindValue(':nombre', $nombre);
+            $stmtUsuario->bindValue(':apellido', $apellido);
+            $stmtUsuario->bindValue(':contrasena', $contrasenaEncriptada);
+            $stmtUsuario->bindValue(':debe_cambiar_clave', $debeCambiarClave, PDO::PARAM_INT);
+            $stmtUsuario->bindValue(':clave_temporal_expira', $claveTemporalExpira, $claveTemporalExpira === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $stmtUsuario->bindValue(':tipo', (int)$tipo, PDO::PARAM_INT);
+            $stmtUsuario->bindValue(':fecha_nacimiento', $fecha_nacimiento);
+            $stmtUsuario->bindValue(':tlfprincipal', $tlfprincipal);
+            $stmtUsuario->bindValue(':tlfemergencia', $tlfemergencia);
+            $stmtUsuario->bindValue(':nombre_contacto_emergencia', $nombre_contacto_emergencia);
+            $stmtUsuario->bindValue(':sexo', (int)$sexo, PDO::PARAM_INT);
+            $stmtUsuario->bindValue(':direccion', $direccion);
+            $stmtUsuario->bindValue(':rol', (int)$rol, PDO::PARAM_INT);
+            $stmtUsuario->execute();
     
             // Asignación de núcleo y PNF
             if (!empty($nucleo_id) && !empty($pnf_id)) {
@@ -71,13 +84,14 @@ class Usuario extends BaseModel {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
-            return $this->response('error', 'Error en la base de datos: ' . $error->getMessage());
+            error_log('User registration failed: ' . $error->getMessage());
+            return $this->response('error', 'No se pudo registrar el usuario.');
         }
     }
     
     public function login($cedula) {
         try { 
-            $stmt = $this->pdo->prepare("SELECT u.*, t.nombre_tipo, r.nombre_rol, pu.nucleo_id, pu.pnf_id, n.nombre_nucleo, pnf.nombre_pnf 
+            $stmt = $this->pdo->prepare("SELECT u.*, (u.clave_temporal_expira IS NOT NULL AND u.clave_temporal_expira < NOW()) AS clave_vencida, t.nombre_tipo, r.nombre_rol, pu.nucleo_id, pu.pnf_id, n.nombre_nucleo, pnf.nombre_pnf 
                 FROM usuarios u 
                 LEFT JOIN lista_tipos t ON u.tipo = t.id_tipo 
                 LEFT JOIN lista_roles r ON u.rol = r.id_rol 
@@ -102,6 +116,66 @@ class Usuario extends BaseModel {
         } catch (PDOException $e) {
             return $this->response('error', 'Error en la consulta: ' . $e->getMessage());
         }
+    }
+
+    public function obtenerPorCedula($cedula) {
+        $stmt = $this->pdo->prepare("SELECT u.*, t.nombre_tipo, r.nombre_rol, pu.nucleo_id, pu.pnf_id, n.nombre_nucleo, pnf.nombre_pnf
+            FROM usuarios u
+            LEFT JOIN lista_tipos t ON u.tipo = t.id_tipo
+            LEFT JOIN lista_roles r ON u.rol = r.id_rol
+            LEFT JOIN pnfs_usuarios pu ON u.cedula = pu.cedula_usuario
+            LEFT JOIN lista_nucleos n ON pu.nucleo_id = n.id_nucleo
+            LEFT JOIN lista_pnfs pnf ON pu.pnf_id = pnf.id_pnf
+            WHERE u.cedula = :cedula LIMIT 1");
+        $stmt->execute([':cedula' => $cedula]);
+        $usuario = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $usuario ?: null;
+    }
+
+    public function actualizarContrasena($cedula, $hash, $debeCambiarClave, $expira) {
+        $stmt = $this->pdo->prepare("UPDATE usuarios SET contrasena = :hash, debe_cambiar_clave = :flag, clave_temporal_expira = :expira WHERE cedula = :cedula");
+        $stmt->bindValue(':hash', $hash);
+        $stmt->bindValue(':flag', (int)$debeCambiarClave, PDO::PARAM_INT);
+        $stmt->bindValue(':expira', $expira, $expira === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(':cedula', $cedula);
+        return $stmt->execute();
+    }
+
+    public function actualizarDatosPropios($cedula, array $campos) {
+        $permitidos = ['nombre', 'apellido', 'tlfprincipal', 'tlfemergencia', 'nombre_contacto_emergencia', 'direccion'];
+        $asignaciones = [];
+        $params = [':cedula' => $cedula];
+        foreach ($permitidos as $campo) {
+            if (array_key_exists($campo, $campos)) {
+                $asignaciones[] = "{$campo} = :{$campo}";
+                $params[':' . $campo] = $campos[$campo];
+            }
+        }
+        if (!$asignaciones) {
+            return false;
+        }
+        $stmt = $this->pdo->prepare("UPDATE usuarios SET " . implode(', ', $asignaciones) . " WHERE cedula = :cedula");
+        return $stmt->execute($params);
+    }
+
+    public function obtenerBloqueoIntentos($cedula, $ip) {
+        $stmt = $this->pdo->prepare("SELECT intentos, bloqueado_hasta, TIMESTAMPDIFF(SECOND, NOW(), bloqueado_hasta) AS restante_segundos FROM login_intentos WHERE cedula = :cedula AND ip = :ip LIMIT 1");
+        $stmt->execute([':cedula' => $cedula, ':ip' => $ip]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $fila ?: null;
+    }
+
+    public function registrarFalloLogin($cedula, $ip) {
+        $stmt = $this->pdo->prepare("INSERT INTO login_intentos (cedula, ip, intentos, bloqueado_hasta) VALUES (:cedula, :ip, 1, NULL)
+            ON DUPLICATE KEY UPDATE
+            bloqueado_hasta = IF(intentos + 1 >= 5, DATE_ADD(NOW(), INTERVAL 30 SECOND), bloqueado_hasta),
+            intentos = intentos + 1");
+        return $stmt->execute([':cedula' => $cedula, ':ip' => $ip]);
+    }
+
+    public function limpiarIntentosLogin($cedula, $ip) {
+        $stmt = $this->pdo->prepare("DELETE FROM login_intentos WHERE cedula = :cedula AND ip = :ip");
+        return $stmt->execute([':cedula' => $cedula, ':ip' => $ip]);
     }
 
     public function consultarUsuarios() {
@@ -145,6 +219,32 @@ class Usuario extends BaseModel {
             }
     }
 
+    public function cambiarEstadoUsuario($cedula, $activo) {
+        try {
+            $stmt = $this->pdo->prepare("UPDATE usuarios SET activo = :activo WHERE cedula = :cedula");
+            $stmt->execute([
+                ':activo' => (int)$activo,
+                ':cedula' => $cedula
+            ]);
+
+            if ($stmt->rowCount() === 0) {
+                $stmtExistencia = $this->pdo->prepare("SELECT activo FROM usuarios WHERE cedula = :cedula LIMIT 1");
+                $stmtExistencia->execute([':cedula' => $cedula]);
+                if ($stmtExistencia->fetch(PDO::FETCH_ASSOC) === false) {
+                    return $this->response('error', 'No se encontró ese usuario');
+                }
+            }
+
+            $mensaje = (int)$activo === 1
+                ? 'El usuario fue reactivado con éxito'
+                : 'El usuario fue desactivado con éxito';
+            return $this->response('ok', $mensaje);
+        } catch (PDOException $error) {
+            error_log('User status update failed: ' . $error->getMessage());
+            return $this->response('error', 'No se pudo actualizar el estado del usuario');
+        }
+    }
+
     public function buscarUsuarios($id) {
         try {
         
@@ -175,16 +275,28 @@ class Usuario extends BaseModel {
     }
 
     public function obtenerUsuariosListado($start, $length, $search, $orderName, $orderDirection) {
-        $where = "u.activo = 1";
+        $where = "1 = 1";
         $params = [];
 
         if ($search !== "") {
-            $where .= " AND (CAST(u.cedula AS CHAR) LIKE :search
-                OR u.nombre LIKE :search
-                OR u.apellido LIKE :search
-                OR t.nombre_tipo LIKE :search
-                OR r.nombre_rol LIKE :search)";
-            $params[':search'] = '%' . $search . '%';
+            $condiciones = [];
+            $terminos = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            foreach ($terminos as $indice => $termino) {
+                $placeholder = ':termino' . $indice;
+                $grupo = "CAST(u.cedula AS CHAR) LIKE {$placeholder}
+                    OR u.nombre LIKE {$placeholder}
+                    OR u.apellido LIKE {$placeholder}
+                    OR t.nombre_tipo LIKE {$placeholder}
+                    OR r.nombre_rol LIKE {$placeholder}";
+                $digitos = preg_replace('/\D+/', '', $termino);
+                if ($digitos !== '' && $digitos !== $termino) {
+                    $grupo .= " OR CAST(u.cedula AS CHAR) LIKE :cedula{$indice}";
+                    $params[':cedula' . $indice] = '%' . $digitos . '%';
+                }
+                $condiciones[] = "({$grupo})";
+                $params[$placeholder] = '%' . addcslashes($termino, '\\%_') . '%';
+            }
+            $where .= ' AND (' . implode(' AND ', $condiciones) . ')';
         }
 
         $sortColumns = [
@@ -193,7 +305,8 @@ class Usuario extends BaseModel {
             'apellido' => 'u.apellido',
             'nombre_tipo' => 't.nombre_tipo',
             'fecha_nacimiento' => 'u.fecha_nacimiento',
-            'tlfprincipal' => 'u.tlfprincipal'
+            'tlfprincipal' => 'u.tlfprincipal',
+            'activo' => 'u.activo'
         ];
         $orderBy = $sortColumns[$orderName] ?? 'u.fecha_creacion';
         $direction = $orderDirection === 'asc' ? 'ASC' : 'DESC';
@@ -204,7 +317,7 @@ class Usuario extends BaseModel {
             LEFT JOIN lista_nucleos n ON pu.nucleo_id = n.id_nucleo
             LEFT JOIN lista_pnfs pnf ON pu.pnf_id = pnf.id_pnf";
 
-        $total = (int)$this->pdo->query("SELECT COUNT(*) FROM usuarios WHERE activo = 1")->fetchColumn();
+        $total = (int)$this->pdo->query("SELECT COUNT(*) FROM usuarios")->fetchColumn();
 
         $filteredSql = "SELECT COUNT(*) FROM usuarios u
             LEFT JOIN lista_tipos t ON u.tipo = t.id_tipo
@@ -238,7 +351,7 @@ class Usuario extends BaseModel {
         ];
     }
 
-    public function actualizarUsuarioCompleto($cedula, $nombre, $apellido, $tipo, $fecha_nacimiento, $tlfprincipal, $nombre_contacto_emergencia, $tlfemergencia, $sexo, $direccion = '', $rol = null, $nucleo_id = null, $pnf_id = null) {
+    public function actualizarUsuarioCompleto($cedula, $nombre, $apellido, $tipo, $fecha_nacimiento, $tlfprincipal, $nombre_contacto_emergencia, $tlfemergencia, $sexo, $direccion = '', $rol = null, $nucleo_id = null, $pnf_id = null, $contrasenaPlana = null) {
         try {
             $this->pdo->beginTransaction();
 
@@ -295,6 +408,11 @@ class Usuario extends BaseModel {
             }
             $stmt->execute($params);
 
+            if ($contrasenaPlana !== null && $contrasenaPlana !== '') {
+                $stmtClave = $this->pdo->prepare("UPDATE usuarios SET contrasena = :hash, debe_cambiar_clave = 1, clave_temporal_expira = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE cedula = :cedula");
+                $stmtClave->execute([':cedula' => (int)$cedula, ':hash' => password_hash($contrasenaPlana, PASSWORD_ARGON2I)]);
+            }
+
             if ($nucleo_id !== null && $pnf_id !== null) {
                 $sqlPU = "INSERT INTO pnfs_usuarios (cedula_usuario, nucleo_id, pnf_id) 
                         VALUES (:cedula, :nucleo_id, :pnf_id) 
@@ -324,23 +442,6 @@ class Usuario extends BaseModel {
     }
 
     // Autorización de usuarios
-    public function tienePermiso($cedula, $permiso) {
-        try {
-            $sql = "SELECT COUNT(*) FROM usuarios u
-                    INNER JOIN roles_permisos rp ON u.rol = rp.id_rol
-                    INNER JOIN lista_permisos lp ON rp.id_permiso = lp.id_permiso
-                    WHERE u.cedula = :cedula AND u.activo = 1 AND lp.nombre_permiso = :permiso";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([
-                'cedula' => (int)$cedula,
-                'permiso' => $permiso
-            ]);
-            return $stmt->fetchColumn() > 0;
-        } catch (PDOException $e) {
-            return false;
-        }
-    }
-
     public function obtenerAutorizacionUsuario($cedula): array {
         try {
             $sql = "SELECT u.activo, lp.nombre_permiso
@@ -400,29 +501,6 @@ class Usuario extends BaseModel {
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             return [];
-        }
-    }
-
-    public function actualizarPermisosRol($idRol, $permisosIds) {
-        try {
-            $this->pdo->beginTransaction();
-            $stmtDel = $this->pdo->prepare("DELETE FROM roles_permisos WHERE id_rol = :id_rol");
-            $stmtDel->execute([':id_rol' => (int)$idRol]);
-
-            if (!empty($permisosIds) && is_array($permisosIds)) {
-                $stmtIns = $this->pdo->prepare("INSERT INTO roles_permisos (id_rol, id_permiso) VALUES (:id_rol, :id_permiso)");
-                foreach ($permisosIds as $idPermiso) {
-                    $stmtIns->execute([
-                        ':id_rol' => (int)$idRol,
-                        ':id_permiso' => (int)$idPermiso
-                    ]);
-                }
-            }
-            $this->pdo->commit();
-            return true;
-        } catch (PDOException $e) {
-            $this->pdo->rollBack();
-            return false;
         }
     }
 
@@ -513,7 +591,9 @@ class Usuario extends BaseModel {
             $this->pdo->commit();
             return true;
         } catch (PDOException $e) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             return false;
         }
     }
@@ -557,52 +637,6 @@ class Usuario extends BaseModel {
             }
             return $stmt->execute([':rol' => (int)$idRol]);
         } catch (PDOException $e) {
-            return false;
-        }
-    }
-
-    public function crearPermiso($nombre, $descripcion) {
-        try {
-            $stmt = $this->pdo->prepare("INSERT INTO lista_permisos (nombre_permiso, descripcion_permiso) VALUES (:nombre, :descripcion)");
-            return $stmt->execute([
-                ':nombre' => $nombre,
-                ':descripcion' => $descripcion
-            ]);
-        } catch (PDOException $e) {
-            return false;
-        }
-    }
-
-    public function registrarPermiso($nombre, $descripcion = '') {
-        try {
-            $stmt = $this->pdo->prepare("SELECT id_permiso FROM lista_permisos WHERE nombre_permiso = :nombre");
-            $stmt->execute([':nombre' => $nombre]);
-            if ($stmt->fetchColumn() === false) {
-                $stmtIns = $this->pdo->prepare("INSERT INTO lista_permisos (nombre_permiso, descripcion_permiso) VALUES (:nombre, :descripcion)");
-                $stmtIns->execute([
-                    ':nombre' => $nombre,
-                    ':descripcion' => $descripcion
-                ]);
-            }
-            return true;
-        } catch (PDOException $e) {
-            return false;
-        }
-    }
-
-    public function eliminarPermiso($idPermiso) {
-        try {
-            $this->pdo->beginTransaction();
-            $stmtRP = $this->pdo->prepare("DELETE FROM roles_permisos WHERE id_permiso = :id_permiso");
-            $stmtRP->execute([':id_permiso' => (int)$idPermiso]);
-
-            $stmtPerm = $this->pdo->prepare("DELETE FROM lista_permisos WHERE id_permiso = :id_permiso");
-            $stmtPerm->execute([':id_permiso' => (int)$idPermiso]);
-
-            $this->pdo->commit();
-            return true;
-        } catch (PDOException $e) {
-            $this->pdo->rollBack();
             return false;
         }
     }

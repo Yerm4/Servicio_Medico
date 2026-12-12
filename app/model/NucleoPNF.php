@@ -205,7 +205,8 @@ public function registrarOfertas(int $id_nucleo, array $pnfIds): array {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
-            return $this->response('error', 'Error en la base de datos: ' . $e->getMessage());
+            error_log('Academic offer registration failed: ' . $e->getMessage());
+            return $this->response('error', 'No se pudo asignar la oferta académica.');
         }
     }
 

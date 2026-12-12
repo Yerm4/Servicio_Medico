@@ -3,7 +3,6 @@
 namespace app\controller;
 
 use app\model\Condicion;
-use app\controller\BaseController;
 
 class CondicionController extends BaseController {
 
