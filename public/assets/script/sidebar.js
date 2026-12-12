@@ -1,85 +1,98 @@
+// Menú móvil
 document.addEventListener("DOMContentLoaded", () => {
-    // Pestañas de configuración
-    const subTabGeneral = document.getElementById("sub-tab-general");
-    const subTabRoles = document.getElementById("sub-tab-roles");
-    const subTabCondiciones = document.getElementById("sub-tab-condiciones");
-    const subTabOfertas = document.getElementById("sub-tab-ofertas");
-    const subTabNucleos = document.getElementById("sub-tab-nucleos");
-    const subTabPnf = document.getElementById("sub-tab-pnf");
+    const toggle = document.querySelector("[data-menu-toggle]");
+    const menu = document.getElementById("side-menu-principal");
+    if (!toggle || !menu) return;
 
-    const subContentGeneral = document.getElementById("sub-content-general");
-    const subContentRoles = document.getElementById("sub-content-roles");
-    const subContentCondiciones = document.getElementById("sub-content-condiciones");
-    const subContentOferta = document.getElementById("sub-content-oferta");
-    const subContentNucleos = document.getElementById("sub-content-nucleos");
-    const subContentPnf = document.getElementById("sub-content-pnf");
+    const cerrarMenu = () => {
+        menu.classList.remove("side-menu--open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", "Abrir menú");
+    };
 
-    function activarTab(tabActivo, contentActivo) {
-        [subTabGeneral, subTabRoles, subTabCondiciones, subTabOfertas, subTabNucleos, subTabPnf].forEach(tab => {
-            if (tab) {
-                tab.style.color = (tab === tabActivo) ? "#333" : "#777";
-                tab.style.borderBottom = (tab === tabActivo) ? "3px solid blue" : "3px solid transparent";
-            }
-        });
+    toggle.addEventListener("click", () => {
+        const abierto = menu.classList.toggle("side-menu--open");
+        toggle.setAttribute("aria-expanded", String(abierto));
+        toggle.setAttribute("aria-label", abierto ? "Cerrar menú" : "Abrir menú");
+    });
 
-        [subContentGeneral, subContentRoles, subContentCondiciones, subContentOferta, subContentNucleos, subContentPnf].forEach(content => {
-            if (content) {
-                content.style.display = (content === contentActivo) ? "block" : "none";
-            }
-        });
-    }
+    document.addEventListener("click", (evento) => {
+        if (menu.classList.contains("side-menu--open") && !menu.contains(evento.target) && !toggle.contains(evento.target)) {
+            cerrarMenu();
+        }
+    });
 
-    if (subTabGeneral) {
-        subTabGeneral.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabGeneral, subContentGeneral);
-        });
-    }
+    document.addEventListener("keydown", (evento) => {
+        if (evento.key === "Escape") cerrarMenu();
+    });
 
-    if (subTabRoles) {
-        subTabRoles.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabRoles, subContentRoles);
-        });
-    }
-
-    if (subTabCondiciones) {
-        subTabCondiciones.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabCondiciones, subContentCondiciones);
-        });
-    }
-
-    if (subTabOfertas) {
-        subTabOfertas.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabOfertas, subContentOferta);
-        });
-    }
-    if (subTabNucleos) {
-        subTabNucleos.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabNucleos, subContentNucleos);
-        });
-    }
-    if (subTabPnf) {
-        subTabPnf.addEventListener("click", (e) => {
-            e.preventDefault();
-            activarTab(subTabPnf, subContentPnf);
-        });
-    }
+    menu.addEventListener("click", (evento) => {
+        if (evento.target.closest("a")) cerrarMenu();
+    });
 });
 
-// Control de visibilidad
-function desFocus() {
-    ["usuario", "consulta", "sesion", "configuracion"].forEach(id => {
-        document.getElementById(id)?.classList.remove("focus");
-    });
-}
+document.addEventListener("DOMContentLoaded", () => {
+    const configRoot = document.getElementById("seccion-configuracion");
+    if (!configRoot) return;
 
-function ocultarTodo() {
-    ["tablaRegistros", "seccion-configuracion"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = "none";
+    const pageTitle = document.getElementById("configuracion-titulo");
+    const pageIntro = document.getElementById("configuracion-descripcion");
+
+    const sections = [
+        ["general", "sub-tab-general", "sub-content-general"],
+        ["roles", "sub-tab-roles", "sub-content-roles"],
+        ["condiciones", "sub-tab-condiciones", "sub-content-condiciones"],
+        ["nucleos", "sub-tab-nucleos", "sub-content-nucleos"],
+        ["pnf", "sub-tab-pnf", "sub-content-pnf"],
+        ["ofertas", "sub-tab-ofertas", "sub-content-oferta"]
+    ].map(([name, tabId, contentId]) => ({
+        name,
+        tab: document.getElementById(tabId),
+        content: document.getElementById(contentId)
+    })).filter(section => section.tab && section.content);
+
+    const activateSection = (activeSection, updateUrl = true) => {
+        sections.forEach(section => {
+            const active = section === activeSection;
+            section.content.hidden = !active;
+            section.tab.classList.toggle("side-menu__link--active", active);
+            if (active) {
+                section.tab.setAttribute("aria-current", "location");
+                const heading = section.content.querySelector(".section-heading-src");
+                const description = section.content.querySelector(".section-description-src");
+                if (pageTitle && heading) pageTitle.textContent = heading.textContent.trim();
+                if (pageIntro && description) {
+                    pageIntro.textContent = description.textContent.trim();
+                    const cabecera = section.content.querySelector(".cabecera-tabla-global");
+                    if (cabecera) {
+                        cabecera.prepend(pageIntro);
+                    } else {
+                        const pageHead = document.querySelector(".page-head");
+                        if (pageHead) {
+                            pageHead.appendChild(pageIntro);
+                        } else if (configRoot.parentNode) {
+                            configRoot.parentNode.insertBefore(pageIntro, configRoot);
+                        }
+                    }
+                }
+            } else {
+                section.tab.removeAttribute("aria-current");
+            }
+        });
+
+        if (updateUrl) {
+            window.history.replaceState(null, "", `#${activeSection.name}`);
+        }
+    };
+
+    sections.forEach(section => {
+        section.tab.addEventListener("click", event => {
+            event.preventDefault();
+            activateSection(section);
+        });
     });
-}
+
+    const requestedSection = window.location.hash.slice(1);
+    const initialSection = sections.find(section => section.name === requestedSection) || sections[0];
+    if (initialSection) activateSection(initialSection, false);
+});

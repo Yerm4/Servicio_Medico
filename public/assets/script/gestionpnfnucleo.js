@@ -2,7 +2,7 @@ $(document).ready(() => {
 
     const tablaNucleos = new DataTable('#tablaNucleos', {
         autoFill: false,
-        searching: true,    
+        searching: false,    
         paging: false,     
         info: false,        
         lengthChange: false,
@@ -12,14 +12,17 @@ $(document).ready(() => {
             topEnd: null
         },
         language: {
-        search: 'Buscar:',
-        searchPlaceholder: 'Buscar Núcleo',
-        zeroRecords: 'No se encontraron núcleos'
+        search: '',
+        searchPlaceholder: 'Buscar núcleo…',
+        zeroRecords: 'No se encontraron núcleos',
+        emptyTable: 'No hay datos disponibles'
     }
 });
+    configurarEtiquetaBusquedaDataTable(tablaNucleos, 'Buscar núcleos');
+
     const tablaPnfs = new DataTable('#tablaPnfs', {
         autoFill: false,
-        searching: true,    
+        searching: false,    
         paging: false,     
         info: false,        
         lengthChange: false,
@@ -29,65 +32,126 @@ $(document).ready(() => {
             topEnd: null
         },
         language: {
-        search: 'Buscar:',
-        searchPlaceholder: 'Buscar PNF',
-        zeroRecords: 'No se encontraron pnfs'
+        search: '',
+        searchPlaceholder: 'Buscar PNF…',
+        zeroRecords: 'No se encontraron pnfs',
+        emptyTable: 'No hay datos disponibles'
     }
     });
+    configurarEtiquetaBusquedaDataTable(tablaPnfs, 'Buscar programas nacionales de formación');
     
-    function apiFetch(url, options = {}) {
-    return new Promise((resolve, reject) => {
-        // Token CSRF
+    async function apiFetch(url, options = {}) {
         const csrfToken = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
-        $.ajax({
-            url: url,
-            type: options.method || 'GET',
-            data: options.data || null,
-            dataType: 'json',
-            contentType: 'application/json; charset=utf-8',
+        const response = await fetch(url, {
+            method: options.method || 'GET',
             headers: {
+                'Content-Type': 'application/json; charset=utf-8',
                 'X-CSRF-TOKEN': csrfToken,
                 ...(options.headers || {})
             },
-            success: function (response) {
-                resolve(response); 
-            },
-            error: function (jqXHR, textStatus, errorThrown) {
-                reject({
-                    status: jqXHR.status,
-                    statusText: textStatus,
-                    responseJSON: jqXHR.responseJSON || null
-                });
-            }
+            body: options.data ? JSON.stringify(options.data) : undefined,
+            keepalive: true
         });
-    });
+        const responseJSON = await response.json().catch(() => null);
+        if (!response.ok) {
+            throw { status: response.status, statusText: response.statusText, responseJSON };
+        }
+        return responseJSON;
     }
 
-const configurarFormularioPNF = (idForm, idModal, msgExito, metodo) => { 
+let snapshotEdicionPnf = null;
+    let snapshotEdicionNucleo = null;
+
+    // Creaciones diferidas
+    const creacionesPendientes = new Set();
+
+    function reaplicarCreacionesPendientes() {
+        for (const reg of creacionesPendientes) {
+            const tbody = document.getElementById(reg.tbodyId);
+            if (tbody && !reg.fila.isConnected) tbody.appendChild(reg.fila);
+        }
+    }
+
+    function invalidarTabla(selector) {
+        if (DataTable.isDataTable(selector)) {
+            new DataTable.Api(selector).rows().invalidate('dom').draw(false);
+        }
+    }
+
+    const configurarFormularioPNF = (idForm, idModal, msgExito, metodo) => {
     const $form = $(`#${idForm}`);
     if ($form.length === 0) return; 
 
     $form.on('submit', async function (e) {
         e.preventDefault();
+        $(this).find('[data-modal-feedback]').remove();
 
         const datos = Object.fromEntries(new FormData(this).entries());
         const $modal = $(`#${idModal}`);
 
+        if (metodo === 'POST') {
+            const filaOptimista = document.createElement('tr');
+            filaOptimista.className = 'app-table__row-body';
+            filaOptimista.innerHTML = `<td>•</td><td>${escaparHtml(datos.nombre_pnf || '')}</td><td><div class="acciones-flex"><button type="button" class="form-card__button btn-accion-tabla" title="Editar PNF" aria-label="Editar PNF" disabled><svg style="pointer-events:none" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" class="form-card__button form-card__button--danger btn-accion-tabla" title="Eliminar PNF" aria-label="Eliminar PNF" disabled><svg style="pointer-events:none" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7M10 11v6M14 11v6"/></svg></button></div></td>`;
+            document.getElementById('tabla-pnf-body')?.appendChild(filaOptimista);
+            invalidarTabla('#tablaPnfs');
+            const registroCreacion = { tbodyId: 'tabla-pnf-body', fila: filaOptimista };
+            creacionesPendientes.add(registroCreacion);
+            this.reset();
+            if ($modal.length > 0) {
+                await window.cerrarModalConAnimacion($modal.get(0));
+            }
+            mostrarNotificacion(msgExito, 'success', {
+                accion: 'Revertir',
+                iconoAccion: 'revertir',
+                mensajeProcesando: 'Confirmando registro…',
+                alEjecutar: async () => {
+                    creacionesPendientes.delete(registroCreacion);
+                    filaOptimista.remove();
+                    invalidarTabla('#tablaPnfs');
+                },
+                alExpirar: async () => {
+                    try {
+                        const result = await apiFetch('api/pnfs', { method: 'POST', data: datos });
+                        if (result.status !== 'ok') throw new Error(result.message || 'No se pudo registrar el PNF.');
+                        creacionesPendientes.delete(registroCreacion);
+                        await refrescarContenedor('tabla-pnf-body', false);
+                        reaplicarCreacionesPendientes();
+                        invalidarTabla('#tablaPnfs');
+                    } catch (error) {
+                        creacionesPendientes.delete(registroCreacion);
+                        filaOptimista.remove();
+                        invalidarTabla('#tablaPnfs');
+                        throw new Error(error.responseJSON?.message || error.message || 'No se pudo registrar el PNF.');
+                    }
+                }
+            });
+            return;
+        }
+
         try {
             const result = await apiFetch('api/pnfs', {
                 method: metodo,
-                data: JSON.stringify(datos)
+                data: datos
             });
 
             if (result.status === 'ok') {
                 this.reset();
 
                 if ($modal.length > 0) { 
-                    $modal.css('opacity', '0');
-                    $modal.get(0).close();
+                    await window.cerrarModalConAnimacion($modal.get(0));
                 }
-                await refrescarContenedor('tabla-pnf-body'); 
-                mostrarAlerta('alert-container-pnf', result.message || msgExito, 'success');
+                await refrescarContenedor('tabla-pnf-body');
+                const revertPnf = (metodo === 'PUT' && snapshotEdicionPnf) ? { ...snapshotEdicionPnf, csrf_token: datos.csrf_token } : null;
+                mostrarNotificacion(result.message || msgExito, 'success', revertPnf ? {
+                    accion: 'Revertir',
+                    iconoAccion: 'revertir',
+                    mensajeProcesando: 'Revirtiendo cambio…',
+                    alEjecutar: async () => {
+                        await apiFetch('api/pnfs', { method: 'PUT', data: revertPnf });
+                        await refrescarContenedor('tabla-pnf-body');
+                    }
+                } : undefined);
             } else {
                 mostrarErrorEnFormulario(this, result.message || "Ocurrió un error.");
             }
@@ -109,25 +173,74 @@ configurarFormularioPNF('formActualizarPNF', 'modalActualizarPNF', "¡PNF actual
 
     $form.on('submit',  async function (e) {
         e.preventDefault();
+        $(this).find('[data-modal-feedback]').remove();
 
         const datos = Object.fromEntries(new FormData(this).entries());
         const $modal = $(`#${idModal}`);
-        
+
+        if (metodo === 'POST') {
+            const filaOptimista = document.createElement('tr');
+            filaOptimista.className = 'app-table__row-body';
+            filaOptimista.innerHTML = `<td>•</td><td>${escaparHtml(datos.nombre_nucleo || '')}</td><td><div class="acciones-flex"><button type="button" class="form-card__button btn-accion-tabla" title="Editar núcleo" aria-label="Editar núcleo" disabled><svg style="pointer-events:none" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button><button type="button" class="form-card__button form-card__button--danger btn-accion-tabla" title="Eliminar núcleo" aria-label="Eliminar núcleo" disabled><svg style="pointer-events:none" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7M10 11v6M14 11v6"/></svg></button></div></td>`;
+            document.getElementById('cuerpoTablaNucleos')?.appendChild(filaOptimista);
+            invalidarTabla('#tablaNucleos');
+            const registroCreacion = { tbodyId: 'cuerpoTablaNucleos', fila: filaOptimista };
+            creacionesPendientes.add(registroCreacion);
+            this.reset();
+            if ($modal.length > 0) {
+                await window.cerrarModalConAnimacion($modal.get(0));
+            }
+            mostrarNotificacion(msgExito, 'success', {
+                accion: 'Revertir',
+                iconoAccion: 'revertir',
+                mensajeProcesando: 'Confirmando registro…',
+                alEjecutar: async () => {
+                    creacionesPendientes.delete(registroCreacion);
+                    filaOptimista.remove();
+                    invalidarTabla('#tablaNucleos');
+                },
+                alExpirar: async () => {
+                    try {
+                        const result = await apiFetch('api/nucleos', { method: 'POST', data: datos });
+                        if (result.status !== 'ok') throw new Error(result.message || 'No se pudo registrar el núcleo.');
+                        creacionesPendientes.delete(registroCreacion);
+                        await refrescarContenedor('cuerpoTablaNucleos', false);
+                        reaplicarCreacionesPendientes();
+                        invalidarTabla('#tablaNucleos');
+                    } catch (error) {
+                        creacionesPendientes.delete(registroCreacion);
+                        filaOptimista.remove();
+                        invalidarTabla('#tablaNucleos');
+                        throw new Error(error.responseJSON?.message || error.message || 'No se pudo registrar el núcleo.');
+                    }
+                }
+            });
+            return;
+        }
+
         try {
             const result = await apiFetch('api/nucleos', {
                 method: metodo,
-                data: JSON.stringify(datos)
+                data: datos
             });
 
             if (result.status === 'ok') {
                 this.reset();
 
                 if ($modal.length > 0) {
-                    $modal.css('opacity', '0');
-                    $modal.get(0).close();
+                    await window.cerrarModalConAnimacion($modal.get(0));
                 }
                 await refrescarContenedor('cuerpoTablaNucleos');
-                mostrarAlerta('alert-container-nucleo', result.message || msgExito, 'success');
+                const revertNucleo = (metodo === 'PUT' && snapshotEdicionNucleo) ? { ...snapshotEdicionNucleo, csrf_token: datos.csrf_token } : null;
+                mostrarNotificacion(result.message || msgExito, 'success', revertNucleo ? {
+                    accion: 'Revertir',
+                    iconoAccion: 'revertir',
+                    mensajeProcesando: 'Revirtiendo cambio…',
+                    alEjecutar: async () => {
+                        await apiFetch('api/nucleos', { method: 'PUT', data: revertNucleo });
+                        await refrescarContenedor('cuerpoTablaNucleos');
+                    }
+                } : undefined);
             } else {
                 mostrarErrorEnFormulario(this, result.message || "Ocurrio un error.")
             }
@@ -150,23 +263,31 @@ $(document).on('click', '[name="eliminarNucleo"]', async function (e) {
     const $btn = $(this);
     const idNucleo = $btn.data('id');
 
-    if (!confirm('¿Seguro que deseas eliminar este núcleo?')) return;
+    if (!await confirmarAccion('¿Seguro que deseas eliminar este núcleo?', {
+        titulo: 'Eliminar núcleo',
+        confirmar: 'Eliminar',
+        peligrosa: true
+    })) return;
 
-    try {
-        const result = await apiFetch(`api/nucleos/${idNucleo}`, { method: 'DELETE' });
-
-        if (result.status === 'ok') {
-            await refrescarContenedor('cuerpoTablaNucleos');
-            mostrarAlerta('alert-container-nucleo', result.message || "¡Núcleo eliminado con éxito!", 'success');
-        } else {
-            mostrarAlerta('alert-container-nucleo', result.message || "Error al eliminar Núcleo.", 'error');
+    const fila = $btn.closest('tr')[0];
+    if (!fila) return;
+    const restaurarFila = window.retirarFilaConReversion(fila);
+    mostrarNotificacion("¡Núcleo eliminado con éxito!", 'success', {
+        accion: 'Revertir',
+        iconoAccion: 'revertir',
+        alEjecutar: async () => restaurarFila(),
+        mensajeProcesando: 'Confirmando eliminación…',
+        alExpirar: async () => {
+            try {
+                const result = await apiFetch(`api/nucleos/${idNucleo}`, { method: 'DELETE' });
+                if (result.status !== 'ok') {
+                    throw new Error(result.message || 'Error al eliminar el núcleo.');
+                }
+            } catch (error) {
+                throw new Error(error.responseJSON?.message || error.message || 'Error al eliminar el núcleo.');
+            }
         }
-
-    } catch (error) {
-        console.error("Error al eliminar Núcleo:", error);
-        const mensajeError = error.responseJSON?.message || error.message || "Error en la solicitud.";
-        mostrarAlerta('alert-container-nucleo', mensajeError, 'error');
-    }
+    });
 });
 
 $(document).on('click', '[name="eliminarPnf"]', async function (e) {
@@ -175,84 +296,53 @@ $(document).on('click', '[name="eliminarPnf"]', async function (e) {
     const $btn = $(this);
     const idPnf = $btn.data('id');
 
-    if (!confirm('¿Seguro que deseas eliminar este PNF?')) return;
+    if (!await confirmarAccion('¿Seguro que deseas eliminar este PNF?', {
+        titulo: 'Eliminar PNF',
+        confirmar: 'Eliminar',
+        peligrosa: true
+    })) return;
 
-    try {
-        const result = await apiFetch(`api/pnfs/${idPnf}`, { method: 'DELETE' });
-
-        if (result.status === 'ok') {
-            await refrescarContenedor('tabla-pnf-body');
-            mostrarAlerta('alert-container-pnf', result.message || "¡PNF eliminado con éxito!", 'success');
-        } else {
-            mostrarAlerta('alert-container-pnf', result.message || "Error al eliminar PNF.", 'error');
-        }
-
-    } catch (error) {
-        console.error("Error al eliminar PNF:", error);
-        const mensajeError = error.responseJSON?.message || error.message || "Error en la solicitud.";
-        mostrarAlerta('alert-container-pnf', mensajeError, 'error');
-    }
-});
-    async function refrescarContenedor(idContenedor) {
-        try {
-            const html = await $.get(window.location.href);
-            const $doc = $(html);
-
-            const $nuevoElem = $doc.find(`#${idContenedor}`);
-            const $actualElem = $(`#${idContenedor}`);
-
-            if ($nuevoElem.length && $actualElem.length) {
-                $actualElem.html($nuevoElem.html());
-                const $tabla = $actualElem.closest('table').length ? $actualElem.closest('table') : $actualElem;
-                $tabla[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const fila = $btn.closest('tr')[0];
+    if (!fila) return;
+    const restaurarFila = window.retirarFilaConReversion(fila);
+    mostrarNotificacion("¡PNF eliminado con éxito!", 'success', {
+        accion: 'Revertir',
+        iconoAccion: 'revertir',
+        alEjecutar: async () => restaurarFila(),
+        mensajeProcesando: 'Confirmando eliminación…',
+        alExpirar: async () => {
+            try {
+                const result = await apiFetch(`api/pnfs/${idPnf}`, { method: 'DELETE' });
+                if (result.status !== 'ok') {
+                    throw new Error(result.message || 'Error al eliminar el PNF.');
+                }
+            } catch (error) {
+                throw new Error(error.responseJSON?.message || error.message || 'Error al eliminar el PNF.');
             }
-        } catch (err) {
-            console.error(`Error al refrescar #${idContenedor}:`, err);
         }
+    });
+});
+
+async function refrescarContenedor(idContenedor, desplazar = true) {
+    try {
+        const html = await $.get(window.location.href);
+        const $doc = $(html);
+
+        const $nuevoElem = $doc.find(`#${idContenedor}`);
+        const $actualElem = $(`#${idContenedor}`);
+
+        if ($nuevoElem.length && $actualElem.length) {
+            $actualElem.html($nuevoElem.html());
+            const $tabla = $actualElem.closest('table').length ? $actualElem.closest('table') : $actualElem;
+            if (desplazar) $tabla[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    } catch (err) {
+        console.error(`Error al refrescar #${idContenedor}:`, err);
     }
-
-    function mostrarAlerta(contenedorId, mensaje, tipo = 'success') {
-        const $contenedor = typeof contenedorId === 'string' ? $(`#${contenedorId}`) : $(contenedorId);
-        if (!$contenedor.length) return;
-
-        const colorBorde = tipo === 'success' ? '#2ecc71' : '#e74c3c';
-
-        const $alertaEl = $('<div></div>')
-            .addClass('action-card')
-            .css({
-                'padding': '1rem',
-                'border-left': `5px solid ${colorBorde}`,
-                'background': '#fdfdfd',
-                'width': '100%',
-                'box-sizing': 'border-box',
-                'margin-bottom': '1rem'
-            })
-            .html(`
-                <p style="margin: 0; font-weight: bold; display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                    <span>${mensaje}</span>
-                    <span class="btn-cerrar-alerta" style="cursor: pointer; font-size: 1.2rem; padding: 0 5px;">×</span>
-                </p>
-            `);
-
-        $alertaEl.find('.btn-cerrar-alerta').on('click', function () {
-            $alertaEl.remove();
-        });
-
-        $contenedor.append($alertaEl);
-        setTimeout(() => $alertaEl.remove(), 2000);
-    }
+}
 
     function mostrarErrorEnFormulario(formulario, mensaje) {
-        const $form = $(formulario);
-        let $contenedorModal = $form.find('.alert-container-modal');
-
-        if (!$contenedorModal.length) {
-            $contenedorModal = $('<div></div>').addClass('alert-container-modal');
-            $form.prepend($contenedorModal);
-        }
-
-        $contenedorModal.empty();
-        mostrarAlerta($contenedorModal, mensaje, 'error');
+        mostrarNotificacion(mensaje, 'error');
     }
 
     $(document).on('click', '[data-modal="modalRegistrarPNF"]', function (e) {
@@ -260,7 +350,6 @@ $(document).on('click', '[name="eliminarPnf"]', async function (e) {
         const modal = $('#modalRegistrarPNF')[0];
         if (modal) {
             modal.showModal();
-            $(modal).css('opacity', '1');
         }
     });
 
@@ -269,7 +358,6 @@ $(document).on('click', '[name="eliminarPnf"]', async function (e) {
         const modal = $('#modalRegistrarNucleo')[0];
         if (modal) {
             modal.showModal();
-            $(modal).css('opacity', '1');
         }
     });
 
@@ -281,8 +369,8 @@ $(document).on('click', '[name="eliminarPnf"]', async function (e) {
         if (modalEditar) {
             $('#edit_id_pnf').val($btn.data('id'));
             $('#edit_nombre_pnf').val($btn.data('nombre') || '');
+            snapshotEdicionPnf = { id_pnf: $btn.data('id'), nombre_pnf: $btn.data('nombre') || '' };
             modalEditar.showModal();
-            $(modalEditar).css('opacity', '1');
         }
     });
 
@@ -294,14 +382,13 @@ $(document).on('click', '[name="eliminarPnf"]', async function (e) {
         if (modalEditar) {
             $('#edit_id_nucleo').val($btn.data('id'));
             $('#edit_nombre_nucleo').val($btn.data('nombre') || '');
+            snapshotEdicionNucleo = { id_nucleo: $btn.data('id'), nombre_nucleo: $btn.data('nombre') || '' };
             modalEditar.showModal();
-            $(modalEditar).css('opacity', '1');
         }
     });
 
     $('dialog').on('close', function () {
-        $(this).css('opacity', '0');
-        $(this).find('.alert-container-modal').empty();
+        $(this).find('[data-modal-feedback]').remove();
     });
     $(document).on('input', '#buscarNucleoInput', (e) => {
         tablaNucleos.search(e.target.value).draw();

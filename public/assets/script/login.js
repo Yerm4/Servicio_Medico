@@ -1,11 +1,8 @@
-const modales = document.querySelectorAll(".modal-crud")
+// Reemplazo del nodo de contraseña (Helium no recalcula su borde en el original)
+const pwdOriginal = document.getElementById('loginPassword');
+if (pwdOriginal) pwdOriginal.replaceWith(pwdOriginal.cloneNode(true));
+
 const inputCedula = document.querySelectorAll("input[name=cedula]")
-const loginCardCedula = document.querySelectorAll("input[name=cedula]")
-const telefonos = document.querySelectorAll("input[name=tlfprincipal], input[name=tlfemergencia]")
-
-const inputNombre = document.querySelectorAll("input[name=nombre], input[name=apellido], input[name=nombre_contacto_emergencia]")
-
-const inputDireccion = document.querySelectorAll("input[name=direccion]")
 
 const inputFecha = document.querySelectorAll('input[name=fecha_nacimiento]');
 
@@ -21,69 +18,6 @@ if (inputFecha.length > 0) {
         input.min = fechaMinFormateada;
     });
 }
-
-const boton = document.querySelectorAll(".action-card__button")
-    if (boton) {
-        boton.forEach(botonModal => {
-            botonModal.addEventListener("click", (event) => {
-            let modalId = botonModal.dataset.modal;
-            let modalAbrir = document.getElementById(modalId);
-            
-            if (modalAbrir) {
-                try {
-                    modalAbrir.showModal();
-                    modalAbrir.style.opacity = 1;
-                } catch (e) {
-                    console.error("Error opening modal:", e);
-                }
-            } 
-                });
-            })
-    }
-
-modales.forEach(modal => {
-    modal.addEventListener("click", (event) => {
-        if (event.clientX === 0 && event.clientY === 0) {
-            return; 
-        }
-        const modalPosicion = modal.getBoundingClientRect()
-        const clickAfuera = (
-            event.clientX < modalPosicion.left ||
-            event.clientX > modalPosicion.right ||
-            event.clientY < modalPosicion.top ||
-            event.clientY > modalPosicion.bottom 
-        )
-        if (clickAfuera) {
-            modal.style.opacity = 0
-            setTimeout(() => {
-            modal.close()
-            }, 500);
-        }
-    })
-})
-
-const modalBotonCerrar = document.querySelectorAll('[name="modalBotonCerrar"]')
-modalBotonCerrar.forEach(cerrar => {
-    cerrar.addEventListener("click", (event) => {
-        const modalId = cerrar.dataset.modal
-        let modal = document.getElementById(modalId)
-        modal.style.opacity = 0
-        setTimeout(() => {
-            modal.close()
-        }, 500);
-        
-    })
-})
-
-modales.forEach(modal => {
-    modal.addEventListener("cancel", (e) => {    
-        e.preventDefault()
-        modal.style.opacity = 0
-        setTimeout(() => {
-            modal.close()
-        }, 500);
-    })
-})
 
 async function cargarPnfsPorNucleo(idNucleo, selectPnfElement, pnfSeleccionado = null) {
     
@@ -142,10 +76,19 @@ const loginForm = document.getElementById("loginForm")
 
 if (loginForm) {
     const $inputCedula = $('#inputCedula');
+    const $inputPassword = $('#loginPassword');
+
+    const marcarClaveInvalida = () => {
+        if (!$inputPassword.length) return;
+        $inputPassword.removeClass("is-valid is-invalid");
+        void $inputPassword[0].offsetWidth;
+        $inputPassword.addClass("is-invalid");
+    };
+
     const $submitBtn = $('#loginForm button[type="submit"]');
 
     $inputCedula.on('blur', function() {
-        const cedula = $(this).val().trim();
+        const cedula = $(this).val().replace(/\D/g, "");
         let $cedulaAlert = $("#cedulaAlert");
 
         if (cedula.length === 0) {
@@ -172,6 +115,9 @@ if (loginForm) {
                 if ($cedulaAlert.length === 0) {
                     $cedulaAlert = $("<div>", {
                         id: "cedulaAlert",
+                        role: "status",
+                        "aria-live": "polite",
+                        "aria-atomic": "true",
                         css: { 
                             "font-size": "13px", 
                             "font-weight": "500", 
@@ -199,6 +145,9 @@ if (loginForm) {
                 if ($cedulaAlert.length === 0) {
                     $cedulaAlert = $("<div>", {
                         id: "cedulaAlert",
+                        role: "status",
+                        "aria-live": "polite",
+                        "aria-atomic": "true",
                         css: { 
                             "font-size": "13px", 
                             "font-weight": "500", 
@@ -226,6 +175,10 @@ if (loginForm) {
         if ($msgBox.length === 0) {
             $msgBox = $("<div>", {
                 id: "loginAlert",
+                class: "login-message",
+                role: "status",
+                "aria-live": "polite",
+                "aria-atomic": "true",
                 css: {
                     "margin-bottom": "12px", 
                     "padding": "10px", 
@@ -244,8 +197,23 @@ if (loginForm) {
         $.each(formDataArray, function(i, field) {
             datos[field.name] = field.value;
         });
+        datos.cedula = String(datos.cedula || "").replace(/\D/g, "");
 
         $submitBtn.prop("disabled", true).text("Ingresando...");
+
+        const iniciarCuentaRegresiva = (segundos) => {
+            let restante = Math.max(0, parseInt(segundos, 10) || 0);
+            $submitBtn.prop("disabled", true).text(`Espera ${restante}s…`);
+            const intervalo = setInterval(() => {
+                restante--;
+                if (restante <= 0) {
+                    clearInterval(intervalo);
+                    $submitBtn.prop("disabled", false).text(originalBtnText);
+                } else {
+                    $submitBtn.text(`Espera ${restante}s…`);
+                }
+            }, 1000);
+        };
 
         $.ajax({
             url: "api/auth/login",
@@ -255,120 +223,47 @@ if (loginForm) {
             dataType: "json",
             success: function(result) {
                 if (result && result.status === "ok") {
-                    $msgBox.text("¡Bienvenido! Redirigiendo...")
-                        .css({
-                            "background-color": "#dcfce7",
-                            "color": "#166534",
-                            "border": "1px solid #86efac"
-                        })
-                        .show();
+                    $inputPassword.removeClass("is-invalid").addClass("is-valid");
 
                     const destino = result.redirect || "perfil";
+                    if (typeof mostrarNotificacion === 'function') {
+                        mostrarNotificacion("¡Bienvenido! Redireccionando…", "success");
+                    }
                     setTimeout(function() {
                         window.location.href = destino;
-                    }, 500);
+                    }, 1200);
                 } else {
                     const errorMsg = result?.message || "Error al iniciar sesión";
-                    $msgBox.text(errorMsg)
-                        .css({
-                            "background-color": "#fee2e2",
-                            "color": "#991b1b",
-                            "border": "1px solid #f87171"
-                        })
-                        .show();
-                    $submitBtn.prop("disabled", false).text(originalBtnText);
+                    $msgBox.text(errorMsg).show();
+                    marcarClaveInvalida();
+                    if (result?.data?.retry_after) {
+                        iniciarCuentaRegresiva(result.data.retry_after);
+                    } else {
+                        $submitBtn.prop("disabled", false).text(originalBtnText);
+                    }
                 }
             },
             error: function(xhr, status, error) {
                 console.error("Error en login:", error);
                 let errorMsg = "Error al conectar con el servidor";
+                let resJson = null;
                 try {
-                    const resJson = JSON.parse(xhr.responseText);
+                    resJson = JSON.parse(xhr.responseText);
                     if (resJson && resJson.message) {
                         errorMsg = resJson.message;
                     }
                 } catch(e) {}
 
-                $msgBox.text(errorMsg)
-                    .css({
-                        "background-color": "#fee2e2",
-                        "color": "#991b1b",
-                        "border": "1px solid #f87171"
-                    })
-                    .show();
-                $submitBtn.prop("disabled", false).text(originalBtnText);
+                $msgBox.text(errorMsg).show();
+                marcarClaveInvalida();
+                if (resJson?.data?.retry_after) {
+                    iniciarCuentaRegresiva(resJson.data.retry_after);
+                } else {
+                    $submitBtn.prop("disabled", false).text(originalBtnText);
+                }
             }
         });
     });
-    /* loginForm.addEventListener("submit", async (e) => {
-        e.preventDefault()
-        const submitBtn = loginForm.querySelector('button[type="submit"]')
-        const originalBtnText = submitBtn ? submitBtn.textContent : 'Ingresar al sistema'
-        
-        let msgBox = document.getElementById("loginAlert")
-        if (!msgBox) {
-            msgBox = document.createElement("div")
-            msgBox.id = "loginAlert"
-            msgBox.style.cssText = "margin-bottom: 12px; padding: 10px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center;"
-            loginForm.prepend(msgBox)
-        }
-        msgBox.style.display = "none"
-
-        const formData = new FormData(loginForm)
-        const datos = Object.fromEntries(formData.entries())
-    
-        try {
-            if (submitBtn) {
-                submitBtn.disabled = true
-                submitBtn.textContent = "Ingresando..."
-            }
-
-            const response = await fetch("api/auth/login", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(datos)
-            })
-            
-            const result = await response.json().catch(() => null)
-            
-            if (!response.ok || !result || result.status !== "ok") {
-                const error = result?.message || "Error"
-                msgBox.textContent = error
-                msgBox.style.backgroundColor = "#fee2e2"
-                msgBox.style.color = "#991b1b"
-                msgBox.style.border = "1px solid #f87171"
-                msgBox.style.display = "block"
-                if (submitBtn) {
-                    submitBtn.disabled = false
-                    submitBtn.textContent = originalBtnText
-                }
-                return
-            }
-            
-            msgBox.textContent = "¡Bienvenido! Redirigiendo..."
-            msgBox.style.backgroundColor = "#dcfce7"
-            msgBox.style.color = "#166534"
-            msgBox.style.border = "1px solid #86efac"
-            msgBox.style.display = "block"
-
-            const destino = result.redirect || "perfil"
-            window.location.href = destino
-        } catch(error) {
-            console.error("Error en login:", error)
-            msgBox.textContent = "Error al conectar con el servidor"
-            msgBox.style.backgroundColor = "#fee2e2"
-            msgBox.style.color = "#991b1b"
-            msgBox.style.border = "1px solid #f87171"
-            msgBox.style.display = "block"
-            if (submitBtn) {
-                submitBtn.disabled = false
-                submitBtn.textContent = originalBtnText
-            }
-        }
-    })
-    */
 }
 
 const signupForm = document.getElementById("registroUsuarioForm") 
@@ -383,6 +278,9 @@ if (signupForm) {
         if (!alertBox) {
             alertBox = document.createElement("div")
             alertBox.className = "signup-alert"
+            alertBox.setAttribute("role", "status")
+            alertBox.setAttribute("aria-live", "polite")
+            alertBox.setAttribute("aria-atomic", "true")
             alertBox.style.cssText = "margin-bottom: 12px; padding: 10px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center;"
             signupForm.prepend(alertBox)
         }
@@ -390,6 +288,17 @@ if (signupForm) {
 
         const formData = new FormData(signupForm)
         const datos = Object.fromEntries(formData.entries())
+
+        const clave1 = document.getElementById("contrasena")
+        const clave2 = document.getElementById("contrasena_confirmar")
+        if (clave1 && clave2 && clave1.value !== clave2.value) {
+            alertBox.textContent = "Las contraseñas no coinciden."
+            alertBox.style.backgroundColor = "#fee2e2"
+            alertBox.style.color = "#991b1b"
+            alertBox.style.border = "1px solid #f87171"
+            alertBox.style.display = "block"
+            return
+        }
 
         try {
             if (submitBtn) {
@@ -428,7 +337,7 @@ if (signupForm) {
             alertBox.style.display = "block"
 
             setTimeout(() => {
-                window.location.href = "perfil"
+                window.location.href = result.redirect || "perfil"
             }, 1000)
         } catch (error) {
             console.error("Error en registro:", error)

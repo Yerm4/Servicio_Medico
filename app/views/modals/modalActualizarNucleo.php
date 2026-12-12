@@ -1,20 +1,14 @@
-<dialog id="modalActualizarNucleo" class="modal-crud" style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0;">
-    <div class="action-card">
-        <img class="action-card__logo" src="assets/media/img/uptaeb.jpg" alt="Logo UPTAEB">
-        <h3 class="action-card__title">Actualizar Datos</h3>
-        <p class="action-card__p">Modificación del Núcleo</p>
-        
-        <form id="formActualizarNucleo" class="action-card__form--registrar-usuarios">
-            <div class="action-card__form--grid">
-                <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
+<?php $modalId = 'modalActualizarNucleo'; $modalTitulo = 'Actualizar Núcleo'; $modalClase = ''; $modalCardClase = ''; $modalCerradoPor = 'any'; $modalCierre = true; $modalNotaRequerido = true; include __DIR__ . '/partials/modal-inicio.php'; ?>
+        <form id="formActualizarNucleo" class="form-configuracion-flex">
+            <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
                 
                 
                 <input type="hidden" name="id_nucleo" id="edit_id_nucleo">
 
-                <label for="edit_nombre_nucleo" class="action-card__label">Nombre del Núcleo
+                <label for="edit_nombre_nucleo" class="form-card__label col-flexible"><span class="texto-label-negrita">Nombre del Núcleo</span>
                     <input 
                         type="text" 
-                        class="action-card__input" 
+                        class="form-card__input" 
                         id="edit_nombre_nucleo" 
                         name="nombre_nucleo" 
                         required 
@@ -25,11 +19,11 @@
                         placeholder="Ej. Núcleo Barquisimeto"
                     >
                 </label>
-            </div> 
-            
-            <div class="action-card__button-grid" style="margin-top: 15px;">
-                <button type="submit" class="action-card__button">Guardar Cambios</button>
+
+            <div class="form-card__button-grid class-margin-top-10">
+                <button type="button" class="form-card__button form-card__button--danger" data-cerrar-modal>Cancelar</button>
+                <button type="submit" class="form-card__button">Guardar Cambios</button>
             </div>
         </form>
     </div>
-</dialog>
+<?php include __DIR__ . '/partials/modal-cierre.php'; ?>

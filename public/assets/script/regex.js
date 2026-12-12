@@ -25,14 +25,11 @@ document.addEventListener("input", (event) => {
 
     // Validación de cédula
     if (campo === "cedula") {
-        target.value = target.value.replace(/\D/g, "");
+        const digitos = target.value.replace(/\D/g, "").slice(0, 8);
+        target.value = digitos ? formatearCedula(digitos) : "";
 
-        if (target.value.length > 8) {
-            target.value = target.value.slice(0, 8);
-        }
-
-        target.style.border = (target.value.length >= 7 && target.value.length <= 8) 
-            ? "2px solid green" 
+        target.style.border = (digitos.length >= 7 && digitos.length <= 8)
+            ? "2px solid green"
             : "2px solid red";
     }
 

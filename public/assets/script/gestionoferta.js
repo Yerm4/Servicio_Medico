@@ -2,14 +2,13 @@ $(document).ready(() => {
 
     const $formRegistrarOferta = $("#formRegistrarOferta");
     const $cuerpoTablaOfertas = $("#cuerpoTablaOfertas");
-    const $alertContainerGeneral = $("#alert-container-oferta");
     const $modalRegistrarOferta = $("#modalRegistrarOferta");
     const $selectNucleoOferta = $("#id_nucleo_oferta");
     const $seleccionarTodosPnfs = $("#seleccionarTodosPnfs");
 
     const tablaOfertas = new DataTable('#tablaRegistrosOfertas', {
         autoFill: false,
-        searching: true,
+        searching: false,
         paging: false,
         info: false,
         lengthChange: false,
@@ -19,10 +18,11 @@ $(document).ready(() => {
             topEnd: null
         },
         language: {
-            search: 'Buscar:',
-            searchPlaceholder: 'Buscar Oferta o Núcleo',
+            search: '',
+            searchPlaceholder: 'Buscar oferta o núcleo…',
             emptyTable: 'No hay ofertas académicas vinculadas.',
-            zeroRecords: 'No se encontraron ofertas'
+            zeroRecords: 'No se encontraron ofertas',
+            emptyTable: 'No hay datos disponibles'
         },
         columnDefs: [
             {
@@ -55,13 +55,17 @@ $(document).ready(() => {
                 if (ultimoNucleo !== nucleo) {
                     const trGrupo = document.createElement('tr');
                     trGrupo.className = 'tr-grupo-nucleo';
-                    trGrupo.style.backgroundColor = '#f1f5f9';
-                    trGrupo.innerHTML = `
-                        <td colspan="3" class="td-consultas" style="font-weight: 700; color: #1e293b; padding: 0.75rem 1rem; text-align: left;">
-                            ${nucleo}
-                            <span style="font-weight: 400; font-size: 0.85em; color: #64748b;">(${conteo[nucleo]} PNFs)</span>
-                        </td>
-                    `;
+                    const tdGrupo = document.createElement('td');
+                    const nombreNucleo = document.createElement('span');
+                    const cantidadPnfs = document.createElement('span');
+
+                    tdGrupo.colSpan = 3;
+                    tdGrupo.className = 'app-table__td td-grupo-nucleo';
+                    nombreNucleo.textContent = String(nucleo ?? '');
+                    cantidadPnfs.className = 'td-grupo-nucleo__cantidad';
+                    cantidadPnfs.textContent = `(${conteo[nucleo]} programas)`;
+                    tdGrupo.append(nombreNucleo, cantidadPnfs);
+                    trGrupo.appendChild(tdGrupo);
                     rows[i].parentNode.insertBefore(trGrupo, rows[i]);
                     ultimoNucleo = nucleo;
                 }
@@ -69,10 +73,11 @@ $(document).ready(() => {
         }
     });
 
+    configurarEtiquetaBusquedaDataTable(tablaOfertas, 'Buscar ofertas académicas');
     $('#buscarOfertaInput').on('input', function () {
         const termino = $(this).val().trim().toLowerCase();
 
-        $('#cuerpoTablaOfertas tr.tr-body-consultas').each(function () {
+        $('#cuerpoTablaOfertas tr.app-table__row-body').each(function () {
             const $fila = $(this);
             const nucleo = ($fila.attr('data-nucleo') || $fila.find('td:eq(0)').text()).toLowerCase();
             const pnf = $fila.find('td:eq(1)').text().toLowerCase();
@@ -82,31 +87,23 @@ $(document).ready(() => {
         });
     });
 
-    function apiFetch(url, options = {}) {
+    async function apiFetch(url, options = {}) {
         const csrfToken = $('input[name="csrf_token"]').val() || $('meta[name="csrf-token"]').attr('content') || '';
-        return new Promise((resolve, reject) => {
-            $.ajax({
-                url: url,
-                type: options.method || 'GET',
-                headers: {
-                    'X-CSRF-TOKEN': csrfToken,
-                    ...(options.headers || {})
-                },
-                data: options.data ? JSON.stringify(options.data) : null,
-                dataType: 'json',
-                contentType: 'application/json; charset=utf-8',
-                success: function (response) {
-                    resolve(response);
-                },
-                error: function (jqXHR, textStatus) {
-                    reject({
-                        status: jqXHR.status,
-                        statusText: textStatus,
-                        responseJSON: jqXHR.responseJSON || null
-                    });
-                }
-            });
+        const response = await fetch(url, {
+            method: options.method || 'GET',
+            headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'X-CSRF-TOKEN': csrfToken,
+                ...(options.headers || {})
+            },
+            body: options.data ? JSON.stringify(options.data) : undefined,
+            keepalive: true
         });
+        const responseJSON = await response.json().catch(() => null);
+        if (!response.ok) {
+            throw { status: response.status, statusText: response.statusText, responseJSON };
+        }
+        return responseJSON;
     }
 
     function resetearCheckboxesPnf() {
@@ -160,7 +157,7 @@ $(document).ready(() => {
         try {
             const response = await $.get(window.location.href);
             const $doc = $(response);
-            const filasNuevas = $doc.find("#cuerpoTablaOfertas tr.tr-body-consultas").toArray();
+            const filasNuevas = $doc.find("#cuerpoTablaOfertas tr.app-table__row-body").toArray();
 
             tablaOfertas.clear();
             if (filasNuevas.length) {
@@ -177,57 +174,27 @@ $(document).ready(() => {
         }
     }
 
-    function mostrarAlertaOferta(mensaje, tipo = "success", $contenedorEspecifico = null) {
-        const $targetContainer = $contenedorEspecifico || $alertContainerGeneral;
-        if (!$targetContainer.length) return;
-
-        const colorBorde = tipo === "success" ? "#2ecc71" : "#e74c3c";
-
-        const $alertaEl = $("<div></div>")
-            .addClass("action-card")
-            .css({
-                "padding": "1rem",
-                "border-left": `5px solid ${colorBorde}`,
-                "background": "#fdfdfd",
-                "width": "100%",
-                "box-sizing": "border-box",
-                "margin-bottom": "1rem"
-            })
-            .html(`
-                <p style="margin: 0; font-weight: bold; display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                    <span>${mensaje}</span>
-                    <span class="btn-cerrar-alerta" style="cursor: pointer; font-size: 1.2rem; padding: 0 5px;">×</span>
-                </p>
-            `);
-
-        $alertaEl.find(".btn-cerrar-alerta").on("click", () => $alertaEl.remove());
-
-        $targetContainer.append($alertaEl);
-        setTimeout(() => $alertaEl.remove(), 3000);
+    function mostrarAlertaOferta(mensaje, tipo = "success") {
+        mostrarNotificacion(mensaje, tipo);
     }
 
     if ($formRegistrarOferta.length) {
         $formRegistrarOferta.on("submit", async function (e) {
             e.preventDefault();
 
-            let $alertContainerModal = $formRegistrarOferta.find(".alert-container-modal");
-            if (!$alertContainerModal.length) {
-                $alertContainerModal = $("<div></div>").addClass("alert-container-modal");
-                $formRegistrarOferta.prepend($alertContainerModal);
-            }
-            $alertContainerModal.empty();
+            $formRegistrarOferta.find("[data-modal-feedback]").remove();
 
             const formData = new FormData(this);
             const idNucleo = formData.get("id_nucleo");
             const pnfsSeleccionados = formData.getAll("id_pnf[]");
 
             if (!idNucleo) {
-                mostrarAlertaOferta("Debe seleccionar un núcleo.", "error", $alertContainerModal);
+                mostrarAlertaOferta("Debe seleccionar un núcleo.", "error");
                 return;
             }
 
             if (pnfsSeleccionados.length === 0) {
-                mostrarAlertaOferta("Debe seleccionar al menos un PNF nuevo para asignar.", "error", $alertContainerModal);
+                mostrarAlertaOferta("Debe seleccionar al menos un PNF nuevo para asignar.", "error");
                 return;
             }
 
@@ -246,21 +213,19 @@ $(document).ready(() => {
                 if (result.status === "ok" || result.status === "success") {
                     this.reset();
                     resetearCheckboxesPnf();
-                    $alertContainerModal.empty();
-
                     if ($modalRegistrarOferta.length && typeof $modalRegistrarOferta[0].close === 'function') {
-                        $modalRegistrarOferta[0].close();
+                        await window.cerrarModalConAnimacion($modalRegistrarOferta[0]);
                     }
 
                     await actualizarTablaOfertas();
-                    mostrarAlertaOferta(result.message || "Oferta académica vinculada con éxito.", "success", $alertContainerGeneral);
+                    mostrarAlertaOferta(result.message || "Oferta académica vinculada con éxito.", "success");
                 } else {
-                    mostrarAlertaOferta(result.message || "Hubo un error al registrar la oferta.", "error", $alertContainerModal);
+                    mostrarAlertaOferta(result.message || "Hubo un error al registrar la oferta.", "error");
                 }
             } catch (error) {
                 console.error("Error:", error);
                 const mensajeError = error.responseJSON?.message || error.message || "Ocurrió un error en la comunicación con el servidor.";
-                mostrarAlertaOferta(mensajeError, "error", $alertContainerModal);
+                mostrarAlertaOferta(mensajeError, "error");
             }
         });
     }
@@ -269,30 +234,38 @@ $(document).ready(() => {
         $cuerpoTablaOfertas.on("submit", "form", async function (e) {
             e.preventDefault();
 
-            if (!confirm("¿Seguro que desea eliminar esta oferta académica?")) return;
+            if (!await confirmarAccion("¿Seguro que desea eliminar esta oferta académica?", {
+                titulo: "Eliminar oferta académica",
+                confirmar: "Eliminar",
+                peligrosa: true
+            })) return;
 
-            try {
-                const $form = $(this);
-                const formData = new FormData($form[0]);
-                const datos = Object.fromEntries(formData.entries());
-                const $fila = $form.closest("tr");
+            const $form = $(this);
+            const formData = new FormData($form[0]);
+            const datos = Object.fromEntries(formData.entries());
+            const fila = $form.closest("tr")[0];
+            if (!fila) return;
+            const restaurarFila = window.retirarFilaConReversion(fila);
 
-                const result = await apiFetch("api/ofertas", {
-                    method: "DELETE",
-                    data: datos
-                });
-
-                if (result.status === "ok") {
-                    tablaOfertas.row($fila).remove().draw();
-                    mostrarAlertaOferta(result.message || "Oferta eliminada con éxito.", "success", $alertContainerGeneral);
-                } else {
-                    mostrarAlertaOferta(result.message || "Hubo un error al procesar la solicitud.", "error", $alertContainerGeneral);
+            mostrarNotificacion("¡Oferta académica eliminada con éxito!", "success", {
+                accion: "Revertir",
+                iconoAccion: "revertir",
+                alEjecutar: async () => restaurarFila(),
+                mensajeProcesando: "Confirmando eliminación…",
+                alExpirar: async () => {
+                    try {
+                        const result = await apiFetch("api/ofertas", {
+                            method: "DELETE",
+                            data: datos
+                        });
+                        if (result.status !== "ok") {
+                            throw new Error(result.message || "Hubo un error al procesar la solicitud.");
+                        }
+                    } catch (error) {
+                        throw new Error(error.responseJSON?.message || error.message || "No se pudo eliminar la oferta académica.");
+                    }
                 }
-            } catch (error) {
-                console.error("Error:", error);
-                const mensajeError = error.responseJSON?.message || error.message || "Ocurrió un error en la comunicación con el servidor.";
-                mostrarAlertaOferta(mensajeError, "error", $alertContainerGeneral);
-            }
+            });
         });
     }
 });

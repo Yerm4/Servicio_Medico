@@ -1,8 +1,124 @@
 
-    document.body.style.opacity = 1
-
 function unwrapApiData(response) {
     return Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : []);
+}
+
+function formatearCedula(valor) {
+    const digitos = String(valor ?? "").replace(/\D/g, "");
+    if (!digitos) return "No registrada";
+    return `V-${digitos.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+// Formato Patria en vivo
+function formatearCedulaEnVivo(input) {
+    const aplicar = () => {
+        const digitos = input.value.replace(/\D/g, "").slice(0, 8);
+        input.value = digitos ? formatearCedula(digitos) : "";
+    };
+    input.addEventListener("blur", aplicar);
+    aplicar();
+}
+
+document.querySelectorAll("#inputCedula, #cedula, #edit_cedula").forEach(formatearCedulaEnVivo);
+
+// Formato Patria en buscadores de paciente
+function formatearCedulaBusqueda(input) {
+    input.addEventListener("input", () => {
+        const limpio = input.value.replace(/[\s.\-]/gi, "");
+        if (!/^v?\d{0,8}$/i.test(limpio)) return;
+        const digitos = limpio.replace(/\D/g, "").slice(0, 8);
+        if (digitos) input.value = formatearCedula(digitos);
+    });
+}
+
+["paciente-search", "paciente-search-actualizar", "paciente-search-buscar"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) formatearCedulaBusqueda(el);
+});
+
+function animarFilasDataTable(instancia) {
+    const cuerpo = instancia.table().body();
+    if (!cuerpo) return;
+
+    const animarFilas = () => {
+        const filas = Array.from(cuerpo.querySelectorAll("tr"));
+        filas.forEach((fila) => fila.classList.remove("datatable-row-enter"));
+        if (filas.length === 0) return;
+
+        cuerpo.getBoundingClientRect();
+        filas.forEach((fila) => fila.classList.add("datatable-row-enter"));
+    };
+
+    instancia.on("draw", animarFilas);
+    animarFilas();
+}
+
+function configurarEtiquetaBusquedaDataTable(instancia, etiqueta) {
+    const input = instancia.table().container().querySelector(".dt-search input");
+    if (input) input.setAttribute("aria-label", etiqueta);
+    animarFilasDataTable(instancia);
+}
+
+// Búsqueda en tablas
+function agregarBotonLimpiarBusqueda(input) {
+    const buscador = input.closest(".dt-search");
+    if (!buscador || buscador.querySelector(".dt-search-clear")) return;
+    buscador.classList.add("dt-search-wrap");
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "dt-search-clear";
+    boton.textContent = "×";
+    boton.setAttribute("aria-label", "Limpiar búsqueda");
+    boton.tabIndex = -1;
+    boton.addEventListener("click", () => {
+        input.value = "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+    });
+    buscador.appendChild(boton);
+}
+
+function registrarAtajoBusqueda(input) {
+    document.addEventListener("keydown", (evento) => {
+        if (evento.key !== "/" || evento.metaKey || evento.ctrlKey || evento.altKey) return;
+        const activo = document.activeElement;
+        if (activo && (activo.tagName === "INPUT" || activo.tagName === "TEXTAREA" || activo.tagName === "SELECT" || activo.isContentEditable)) return;
+        evento.preventDefault();
+        input.focus();
+        input.select();
+    });
+}
+
+// Lista de selección
+function crearItemLista(texto, nombreInput, valorInput, codigo = null) {
+    const li = document.createElement("li");
+    li.className = "item-lista";
+
+    const spanText = document.createElement("span");
+    if (codigo) {
+        const cod = document.createElement("strong");
+        cod.className = "diagnostico-codigo";
+        cod.textContent = codigo;
+        spanText.append(cod, texto.slice(codigo.length));
+    } else {
+        spanText.textContent = texto;
+    }
+    li.appendChild(spanText);
+
+    const hiddenInput = document.createElement("input");
+    hiddenInput.type = "hidden";
+    hiddenInput.name = nombreInput;
+    hiddenInput.value = valorInput;
+    li.appendChild(hiddenInput);
+
+    const btnRemove = document.createElement("button");
+    btnRemove.type = "button";
+    btnRemove.textContent = "✖";
+    btnRemove.className = "item-lista__quitar";
+    btnRemove.addEventListener("click", () => li.remove());
+    li.appendChild(btnRemove);
+
+    return li;
 }
 
 // Gestión de síntomas
@@ -15,35 +131,14 @@ if (btnAddSintoma && sintomaInput && sintomasLista) {
         const value = sintomaInput.value.trim();
         if (value === "") return;
 
-        const li = document.createElement("li");
-        li.className = "sintoma-item";
-        
-        const spanText = document.createElement("span");
-        spanText.textContent = value;
-        li.appendChild(spanText);
-
-        const hiddenInput = document.createElement("input");
-        hiddenInput.type = "hidden";
-        hiddenInput.name = "sintomas[]";
-        hiddenInput.value = value;
-        li.appendChild(hiddenInput);
-
-        const btnRemove = document.createElement("button");
-        btnRemove.type = "button";
-        btnRemove.textContent = "✖";
-        btnRemove.className = "btn-remove-sintoma";
-        btnRemove.addEventListener("click", () => {
-            li.remove();
-        });
-        li.appendChild(btnRemove);
-
-        sintomasLista.appendChild(li);
+        sintomasLista.appendChild(crearItemLista(value, "sintomas[]", value));
         sintomaInput.value = "";
     });
 
     sintomaInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault();
+            if (e.isComposing || e.keyCode === 229) return;
             btnAddSintoma.click();
         }
     });
@@ -62,7 +157,7 @@ if (diagnosticoSearch && sugerenciasBox && diagnosticosSeleccionados) {
         const query = diagnosticoSearch.value.trim();
 
         if (query.length < 2) {
-            sugerenciasBox.innerHTML = "";
+            sugerenciasBox.replaceChildren();
             sugerenciasBox.style.display = "none";
             return;
         }
@@ -72,17 +167,17 @@ if (diagnosticoSearch && sugerenciasBox && diagnosticosSeleccionados) {
                 .then(response => response.json())
                 .then(data => {
                     data = unwrapApiData(data);
-                    sugerenciasBox.innerHTML = "";
+                    sugerenciasBox.replaceChildren();
                     if (data.length > 0) {
                         data.forEach(item => {
                             const div = document.createElement("div");
                             div.className = "sugerencia-item";
                             div.style.cursor = "pointer";
-                            div.textContent = `${item.codigo_icd} - ${item.patologia}`;
+                            const cod = document.createElement("strong"); cod.className = "diagnostico-codigo"; cod.textContent = item.codigo_icd; div.append(cod, ` - ${item.patologia}`);
                             
                             div.addEventListener("mousedown", () => {
                                 addDiagnosticoSeleccionado(item.codigo_icd, item.patologia);
-                                sugerenciasBox.innerHTML = "";
+                                sugerenciasBox.replaceChildren();
                                 sugerenciasBox.style.display = "none";
                                 diagnosticoSearch.value = "";
                             });
@@ -113,29 +208,7 @@ if (diagnosticoSearch && sugerenciasBox && diagnosticosSeleccionados) {
         const existingInput = diagnosticosSeleccionados.querySelector(`input[value="${code}"]`);
         if (existingInput) return;
 
-        const li = document.createElement("li");
-        li.className = "diagnostico-item";
-        
-        const spanText = document.createElement("span");
-        spanText.textContent = `${code} - ${name}`;
-        li.appendChild(spanText);
-
-        const hiddenInput = document.createElement("input");
-        hiddenInput.type = "hidden";
-        hiddenInput.name = "diagnosticos[]";
-        hiddenInput.value = code;
-        li.appendChild(hiddenInput);
-
-        const btnRemove = document.createElement("button");
-        btnRemove.type = "button";
-        btnRemove.textContent = "✖";
-        btnRemove.className = "btn-remove-diagnostico";
-        btnRemove.addEventListener("click", () => {
-            li.remove();
-        });
-        li.appendChild(btnRemove);
-
-        diagnosticosSeleccionados.appendChild(li);
+        diagnosticosSeleccionados.appendChild(crearItemLista(`${code} - ${name}`, "diagnosticos[]", code, code));
     }
 }
 
@@ -145,41 +218,12 @@ function addCondicionToSelectedList(listId, id, name) {
     const existingInput = list.querySelector(`input[value="${id}"]`);
     if (existingInput) return;
 
-    const li = document.createElement("li");
-    li.className = "condicion-item";
-    li.style.display = "flex";
-    li.style.justifyContent = "space-between";
-    li.style.alignItems = "center";
-    li.style.padding = "5px";
-    li.style.borderBottom = "1px solid #eee";
-    
-    const spanText = document.createElement("span");
-    spanText.textContent = name;
-    li.appendChild(spanText);
-
-    const hiddenInput = document.createElement("input");
-    hiddenInput.type = "hidden";
-    hiddenInput.name = "condiciones[]";
-    hiddenInput.value = id;
-    li.appendChild(hiddenInput);
-
-    const btnRemove = document.createElement("button");
-    btnRemove.type = "button";
-    btnRemove.textContent = "✖";
-    btnRemove.className = "btn-remove-condicion";
-    btnRemove.style.cursor = "pointer";
-    btnRemove.style.background = "none";
-    btnRemove.style.border = "none";
-    btnRemove.style.color = "red";
-    btnRemove.addEventListener("click", () => li.remove());
-    li.appendChild(btnRemove);
-
-    list.appendChild(li);
+    list.appendChild(crearItemLista(name, "condiciones[]", id));
 }
 
 function cargarCondicionesPaciente(cedula, listId, infoDivId = null) {
     const list = listId ? document.getElementById(listId) : null;
-    if (list) list.innerHTML = "";
+    if (list) list.replaceChildren();
 
     const infoDiv = infoDivId ? document.getElementById(infoDivId) : null;
     if (infoDiv) {
@@ -192,7 +236,7 @@ function cargarCondicionesPaciente(cedula, listId, infoDivId = null) {
         return;
     }
 
-    fetch(`api/condiciones/paciente/${encodeURIComponent(cedula)}`)
+    return fetch(`api/condiciones/paciente/${encodeURIComponent(cedula)}`)
         .then(res => res.json())
         .then(data => {
             data = unwrapApiData(data);
@@ -232,7 +276,7 @@ function setupCondicionesAutocomplete(inputId, suggestionsId, listId) {
         const query = searchInput.value.trim();
 
         if (query.length < 2) {
-            suggestionsBox.innerHTML = "";
+            suggestionsBox.replaceChildren();
             suggestionsBox.style.display = "none";
             return;
         }
@@ -242,7 +286,7 @@ function setupCondicionesAutocomplete(inputId, suggestionsId, listId) {
                 .then(res => res.json())
                 .then(data => {
                     data = unwrapApiData(data);
-                    suggestionsBox.innerHTML = "";
+                    suggestionsBox.replaceChildren();
                     if (data.length > 0) {
                         data.forEach(item => {
                             const div = document.createElement("div");
@@ -251,7 +295,7 @@ function setupCondicionesAutocomplete(inputId, suggestionsId, listId) {
                             div.textContent = item.condicion;
                             div.addEventListener("mousedown", () => {
                                 addCondicionToSelectedList(listId, item.id, item.condicion);
-                                suggestionsBox.innerHTML = "";
+                                suggestionsBox.replaceChildren();
                                 suggestionsBox.style.display = "none";
                                 searchInput.value = "";
                             });
@@ -309,7 +353,7 @@ function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCall
         const query = searchInput.value.trim();
 
         if (query.length < 2) {
-            suggestionsBox.innerHTML = "";
+            suggestionsBox.replaceChildren();
             suggestionsBox.style.display = "none";
             return;
         }
@@ -319,18 +363,18 @@ function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCall
                 .then(res => res.json())
                 .then(data => {
                     data = unwrapApiData(data);
-                    suggestionsBox.innerHTML = "";
+                    suggestionsBox.replaceChildren();
                     if (data.length > 0) {
                         data.forEach(item => {
                             const div = document.createElement("div");
                             div.className = "sugerencia-item";
                             div.style.cursor = "pointer";
-                            div.textContent = `${item.cedula} - ${item.nombre} ${item.apellido}`;
+                            div.textContent = `${formatearCedula(item.cedula)} - ${item.nombre} ${item.apellido}`;
                             div.addEventListener("mousedown", () => {
                                 justSelected = true;
                                 hiddenInput.value = item.cedula;
-                                searchInput.value = `${item.cedula} - ${item.nombre} ${item.apellido}`;
-                                suggestionsBox.innerHTML = "";
+                                searchInput.value = `${formatearCedula(item.cedula)} - ${item.nombre} ${item.apellido}`;
+                                suggestionsBox.replaceChildren();
                                 suggestionsBox.style.display = "none";
                                 if (onSelectCallback) onSelectCallback(item.cedula);
                             });
@@ -345,7 +389,7 @@ function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCall
                             suggestionsBox.appendChild(div);
                             const link = div.querySelector("#crear-paciente-link");
                             if (link) {
-                                link.addEventListener("mousedown", (e) => {
+                                link.addEventListener("mousedown", async (e) => {
                                     e.preventDefault();
                                     e.stopPropagation();
                                     
@@ -363,22 +407,12 @@ function setupPatientAutocomplete(inputId, suggestionsId, hiddenId, onSelectCall
                                     }
                                     
                                     const currentModal = document.getElementById("modalRegistrarConsulta");
-                                    if (currentModal) {
-                                        currentModal.style.opacity = 0;
-                                        setTimeout(() => {
-                                            currentModal.close();
-                                        }, 500);
-                                    }
+                                    await window.cerrarModalConAnimacion(currentModal);
                                     
                                     const registerModal = document.getElementById("modalRegistrarUsuario");
-                                    if (registerModal) {
-                                        setTimeout(() => {
-                                            registerModal.showModal();
-                                            registerModal.style.opacity = 1;
-                                        }, 550);
-                                    }
+                                    if (registerModal && !registerModal.open) registerModal.showModal();
                                     
-                                    suggestionsBox.innerHTML = "";
+                                    suggestionsBox.replaceChildren();
                                     suggestionsBox.style.display = "none";
                                 });
                             }
@@ -431,13 +465,13 @@ setupPatientAutocomplete("paciente-search", "pacientes-sugerencias", "cedula_pac
         });
         
         const condList = document.getElementById("condiciones-seleccionadas");
-        if (condList) condList.innerHTML = "";
+        if (condList) condList.replaceChildren();
         
         const sintomasLista = document.getElementById("sintomas-lista");
-        if (sintomasLista) sintomasLista.innerHTML = "";
+        if (sintomasLista) sintomasLista.replaceChildren();
         
         const diagsLista = document.getElementById("diagnosticos-seleccionados");
-        if (diagsLista) diagsLista.innerHTML = "";
+        if (diagsLista) diagsLista.replaceChildren();
         
         if (motivo) motivo.value = "";
         if (obs) obs.value = "";
@@ -467,13 +501,13 @@ if (registrarForm) {
         });
         
         const condList = document.getElementById("condiciones-seleccionadas");
-        if (condList) condList.innerHTML = "";
+        if (condList) condList.replaceChildren();
         
         const sintomasLista = document.getElementById("sintomas-lista");
-        if (sintomasLista) sintomasLista.innerHTML = "";
+        if (sintomasLista) sintomasLista.replaceChildren();
         
         const diagsLista = document.getElementById("diagnosticos-seleccionados");
-        if (diagsLista) diagsLista.innerHTML = "";
+        if (diagsLista) diagsLista.replaceChildren();
     });
 }
 
@@ -481,7 +515,7 @@ if (registrarForm) {
 setupPatientAutocomplete("paciente-search-buscar", "pacientes-sugerencias-buscar", "cedula_paciente_buscar", (cedula) => {
     const listContainer = document.getElementById("consultas-lista-buscar");
     if (!listContainer) return;
-    listContainer.innerHTML = "";
+    listContainer.replaceChildren();
 
     cargarCondicionesPaciente(cedula, null, "paciente-condiciones-info-buscar");
 
@@ -498,7 +532,7 @@ setupPatientAutocomplete("paciente-search-buscar", "pacientes-sugerencias-buscar
 
             data.forEach(c => {
                 const card = document.createElement("div");
-                card.className = "action-card";
+                card.className = "form-card";
                 card.style.marginTop = "10px";
                 card.style.padding = "10px";
                 card.style.border = "1px solid #ddd";
@@ -528,7 +562,7 @@ setupPatientAutocomplete("paciente-search-actualizar", "pacientes-sugerencias-ac
     const listContainer = document.getElementById("consultas-lista-actualizar");
     const editForm = document.getElementById("formulario-edicion-consulta");
     if (!listContainer) return;
-    listContainer.innerHTML = "";
+    listContainer.replaceChildren();
     if (editForm) editForm.style.display = "none";
 
     cargarCondicionesPaciente(cedula, null, "paciente-condiciones-info-actualizar");
@@ -546,7 +580,7 @@ setupPatientAutocomplete("paciente-search-actualizar", "pacientes-sugerencias-ac
 
             data.forEach(c => {
                 const card = document.createElement("div");
-                card.className = "action-card";
+                card.className = "form-card";
                 card.style.marginTop = "10px";
                 card.style.padding = "10px";
                 card.style.border = "1px solid #ddd";
@@ -556,7 +590,7 @@ setupPatientAutocomplete("paciente-search-actualizar", "pacientes-sugerencias-ac
                 
                 const btnEdit = document.createElement("button");
                 btnEdit.type = "button";
-                btnEdit.className = "action-card__button";
+                btnEdit.className = "form-card__button";
                 btnEdit.style.cursor = "pointer";
                 btnEdit.style.marginTop = "8px";
                 btnEdit.textContent = "Editar Consulta";
@@ -589,9 +623,9 @@ function loadConsultaIntoEditForm(c) {
     editObsInput.value = c.observaciones;
     if (editMedInput) editMedInput.value = c.medicamento_suministrado || "";
 
-    editSintomasLista.innerHTML = "";
-    editDiagsLista.innerHTML = "";
-    if (editCondsLista) editCondsLista.innerHTML = "";
+    editSintomasLista.replaceChildren();
+    editDiagsLista.replaceChildren();
+    if (editCondsLista) editCondsLista.replaceChildren();
 
     if (c.sintomas) {
         c.sintomas.forEach(s => {
@@ -605,8 +639,20 @@ function loadConsultaIntoEditForm(c) {
         });
     }
 
+    window.__snapshotConsulta = {
+        id_consulta: c.id,
+        motivo_de_visita: c.motivo_de_visita || "",
+        observaciones: c.observaciones || "",
+        medicamento_suministrado: c.medicamento_suministrado || "",
+        sintomas: (c.sintomas || []).slice(),
+        diagnosticos: (c.diagnosticos || []).map(d => d.codigo_icd_diagnostico),
+        condiciones: []
+    };
+
     if (c.id_usuario) {
-        cargarCondicionesPaciente(c.id_usuario, "edit-condiciones-seleccionadas");
+        cargarCondicionesPaciente(c.id_usuario, "edit-condiciones-seleccionadas")?.then(() => {
+            window.__snapshotConsulta.condiciones = [...editCondsLista.querySelectorAll('input[name="condiciones[]"]')].map(i => i.value);
+        });
     }
 
     editForm.style.display = "block";
@@ -614,28 +660,7 @@ function loadConsultaIntoEditForm(c) {
 
 function addSintomaToEditList(value) {
     const editSintomasLista = document.getElementById("edit-sintomas-lista");
-    const li = document.createElement("li");
-    li.className = "sintoma-item";
-    
-    const spanText = document.createElement("span");
-    spanText.textContent = value;
-    li.appendChild(spanText);
-
-    const hiddenInput = document.createElement("input");
-    hiddenInput.type = "hidden";
-    hiddenInput.name = "sintomas[]";
-    hiddenInput.value = value;
-    li.appendChild(hiddenInput);
-
-    const btnRemove = document.createElement("button");
-    btnRemove.type = "button";
-    btnRemove.textContent = "✖";
-    btnRemove.className = "btn-remove-sintoma";
-    btnRemove.style.cursor = "pointer";
-    btnRemove.addEventListener("click", () => li.remove());
-    li.appendChild(btnRemove);
-
-    editSintomasLista.appendChild(li);
+    editSintomasLista.appendChild(crearItemLista(value, "sintomas[]", value));
 }
 
 function addDiagnosticoToEditList(code, name) {
@@ -643,28 +668,7 @@ function addDiagnosticoToEditList(code, name) {
     const existingInput = editDiagsLista.querySelector(`input[value="${code}"]`);
     if (existingInput) return;
 
-    const li = document.createElement("li");
-    li.className = "diagnostico-item";
-    
-    const spanText = document.createElement("span");
-    spanText.textContent = `${code} - ${name}`;
-    li.appendChild(spanText);
-
-    const hiddenInput = document.createElement("input");
-    hiddenInput.type = "hidden";
-    hiddenInput.name = "diagnosticos[]";
-    hiddenInput.value = code;
-    li.appendChild(hiddenInput);
-
-    const btnRemove = document.createElement("button");
-    btnRemove.type = "button";
-    btnRemove.textContent = "✖";
-    btnRemove.className = "btn-remove-diagnostico";
-    btnRemove.style.cursor = "pointer";
-    btnRemove.addEventListener("click", () => li.remove());
-    li.appendChild(btnRemove);
-
-    editDiagsLista.appendChild(li);
+    editDiagsLista.appendChild(crearItemLista(`${code} - ${name}`, "diagnosticos[]", code, code));
 }
 
 // Edición de síntomas
@@ -681,6 +685,7 @@ if (btnEditAddSintoma && editSintomaInput) {
     editSintomaInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault();
+            if (e.isComposing || e.keyCode === 229) return;
             btnEditAddSintoma.click();
         }
     });
@@ -695,7 +700,7 @@ if (editDiagSearch && editDiagSugerencias) {
         clearTimeout(editTimeout);
         const query = editDiagSearch.value.trim();
         if (query.length < 2) {
-            editDiagSugerencias.innerHTML = "";
+            editDiagSugerencias.replaceChildren();
             editDiagSugerencias.style.display = "none";
             return;
         }
@@ -704,16 +709,16 @@ if (editDiagSearch && editDiagSugerencias) {
                 .then(res => res.json())
                 .then(data => {
                     data = unwrapApiData(data);
-                    editDiagSugerencias.innerHTML = "";
+                    editDiagSugerencias.replaceChildren();
                     if (data.length > 0) {
                         data.forEach(item => {
                             const div = document.createElement("div");
                             div.className = "sugerencia-item";
                             div.style.cursor = "pointer";
-                            div.textContent = `${item.codigo_icd} - ${item.patologia}`;
+                            const cod = document.createElement("strong"); cod.className = "diagnostico-codigo"; cod.textContent = item.codigo_icd; div.append(cod, ` - ${item.patologia}`);
                             div.addEventListener("mousedown", () => {
                                 addDiagnosticoToEditList(item.codigo_icd, item.patologia);
-                                editDiagSugerencias.innerHTML = "";
+                                editDiagSugerencias.replaceChildren();
                                 editDiagSugerencias.style.display = "none";
                                 editDiagSearch.value = "";
                             });

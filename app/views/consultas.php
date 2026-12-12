@@ -9,44 +9,42 @@ $titulo = "Consultas";
 include_once __DIR__."/layout/header.php";
 ?>
 
-<main class="perfil">    
+<main class="app-layout" id="main-content" tabindex="-1">
     <?php include_once __DIR__."/layout/sidebar.php"; ?>
 
-    <section class="section-1 section-1--perfil">
-        <!-- Buscador y botones de acción -->
-        <div class="buscador-caja">
-            
-            <div class="section-1__box transition" id="section-1-box">
-                <div class="box-iniciar-consulta">
-                    <?php if (!empty($permisosUsuario['realizar_consulta'])): ?>
-                        <a name="openModal" data-modal="modalRegistrarConsulta" class="action-card__button action-card__button--grid-principal btn-iniciar-consulta" href="#">Iniciar consulta</a>
-                    <?php endif; ?>
-                    
-                    <?php if (!empty($permisosUsuario['generar_reportes'])): ?>
-                        <a name="openModal" data-modal="modalReporteMorbilidad" class="action-card__button btn-generar-reporte" href="#">Generar Reporte</a>
-                    <?php endif; ?>
-                </div>
-            </div>
+    <section class="main-section">
+        <div class="page-head">
+            <h1 class="page-title">Consultas</h1>
         </div>
-
-        <div class="contenedor-tabla-consultas">
-            <h3 class="titulo-tabla-consultas">Consultas Recientes</h3>
-            <table id="tablaRegistrosConsultas" class="tabla-consultas">
+        <div class="table-container">
+            <div class="cabecera-tabla-global">
+                <h2 class="section-title" id="consultas-recientes-heading">Consultas recientes</h2>
+                <p class="page-intro" id="consultas-intro">Registra consultas y revísalas.</p>
+                <div class="buscador-caja">
+                    <div class="main-section__box transition" id="main-section-box"></div>
+                </div>
+                <?php if (!empty($permisosUsuario['realizar_consulta'])): ?>
+                    <button type="button" name="openModal" data-modal="modalRegistrarConsulta" class="form-card__button form-card__button--fit btn-iniciar-consulta">Iniciar</button>
+                <?php endif; ?>
+            </div>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="consultas-recientes-heading" aria-describedby="consultas-intro">
+            <table id="tablaRegistrosConsultas" class="app-table">
+                <caption class="visually-hidden">Consultas recientes</caption>
                 <thead>
-                    <tr class="tr-head-consultas">
-                        <th class="th-consultas">Fecha</th>
-                        <th class="th-consultas">Paciente</th>
-                        <th class="th-consultas">Médico</th>
-                        <th class="th-consultas">Motivo</th>
-                        <th class="th-consultas">Síntomas</th>
-                        <th class="th-consultas">Diagnóstico (CIE-10)</th>
-                        <th class="th-consultas">Acciones</th>
+                    <tr class="app-table__row-head">
+                        <th scope="col" class="app-table__th">Fecha</th>
+                        <th scope="col" class="app-table__th">Paciente</th>
+                        <th scope="col" class="app-table__th">Motivo</th>
+                        <th scope="col" class="app-table__th">Síntomas</th>
+                        <th scope="col" class="app-table__th">Diagnóstico (CIE-10)</th>
+                        <th scope="col" class="app-table__th">Acciones</th>
                     </tr>
                 </thead>
                 <tbody id="cuerpoTablaConsultas">
-                    <tr><td colspan="7">Cargando consultas...</td></tr>
+                    <tr><td colspan="6">Cargando consultas…</td></tr>
                 </tbody>
             </table>
+            </div>
         </div>
     </section>
 
@@ -55,16 +53,10 @@ include_once __DIR__."/layout/header.php";
     <?php include_once __DIR__."/modals/modalActualizarConsulta.php"; ?>
     <?php include_once __DIR__."/modals/modalVerDetallesConsulta.php"; ?>
     <?php include_once __DIR__."/modals/modalBuscarConsulta.php"; ?>
-    
-    <?php if (!empty($permisosUsuario['generar_reportes'])): ?>
-        <?php include_once __DIR__."/modals/modalReporteMorbilidad.php"; ?>
-    <?php endif; ?>
 
     <script>
         const ES_MEDICO_O_DIRECTOR = <?= !empty($permisosUsuario['modificar_consulta']) ? 'true' : 'false' ?>;
     </script>
 </main>
 
-<footer>
     <script src="assets/script/gestion.js" defer></script>
-</footer>

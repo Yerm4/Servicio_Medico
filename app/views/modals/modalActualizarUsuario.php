@@ -1,26 +1,24 @@
 
-<dialog id="modalActualizarUsuario" class="modal-crud">
-    <div class="action-card">
-    <h3 class="action-card__title">Actualizar Datos</h3>
+<?php $modalId = 'modalActualizarUsuario'; $modalTitulo = 'Actualizar Datos'; $modalClase = 'modal-crud--amplia'; $modalCardClase = ''; $modalCerradoPor = 'any'; $modalCierre = true; $modalNotaRequerido = true; include __DIR__ . '/partials/modal-inicio.php'; ?>
     
-    <form id="formActualizarUsuario" class="action-card__form--registrar-usuarios">
-        <div class="action-card__form--grid">
+    <form id="formActualizarUsuario" class="form-card__form--registrar-usuarios">
+        <div class="form-card__form--grid">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             
-            <label for="edit_cedula" class="action-card__label">Cédula de Identidad
-                <input type="tel" class="action-card__input" id="edit_cedula" name="cedula" readonly required>
+            <label for="edit_cedula" class="form-card__label">Cédula de Identidad
+                <input type="tel" class="form-card__input" id="edit_cedula" name="cedula" readonly required>
             </label>
 
-            <label for="edit_nombre" class="action-card__label">Nombre
-                <input type="text" class="action-card__input" id="edit_nombre" name="nombre" required>
+            <label for="edit_nombre" class="form-card__label">Nombre
+                <input type="text" class="form-card__input" id="edit_nombre" name="nombre" required>
             </label>
 
-            <label for="edit_apellido" class="action-card__label">Apellido
-                <input type="text" class="action-card__input" id="edit_apellido" name="apellido" required>
+            <label for="edit_apellido" class="form-card__label">Apellido
+                <input type="text" class="form-card__input" id="edit_apellido" name="apellido" required>
             </label>
 
-            <label for="edit_tipo" class="action-card__label">Tipo de Usuario
-                <select class="action-card__select" id="edit_tipo" name="tipo" required>
+            <label for="edit_tipo" class="form-card__label">Tipo de Usuario
+                <select class="form-card__select" id="edit_tipo" name="tipo" required>
                     <option value="" disabled>Seleccione...</option>
                     <?php 
                     
@@ -31,28 +29,28 @@
                 </select>
             </label>
 
-            <label for="edit_fecha_nacimiento" class="action-card__label">Fecha de Nacimiento
-                <input type="date" class="action-card__input" id="edit_fecha_nacimiento" name="fecha_nacimiento" required>
+            <label for="edit_fecha_nacimiento" class="form-card__label">Fecha de Nacimiento
+                <input type="date" class="form-card__input" id="edit_fecha_nacimiento" name="fecha_nacimiento" required>
             </label>
 
-            <label for="edit_tlfprincipal" class="action-card__label">Teléfono Principal
-                <input type="tel" class="action-card__input" id="edit_tlfprincipal" name="tlfprincipal" required>
+            <label for="edit_tlfprincipal" class="form-card__label">Teléfono Principal
+                <input type="tel" class="form-card__input" id="edit_tlfprincipal" name="tlfprincipal" required>
             </label>
 
-            <label for="edit_nombre_contacto_emergencia" class="action-card__label">Nombre del Contacto de Emergencia
-                <input type="text" class="action-card__input" id="edit_nombre_contacto_emergencia" name="nombre_contacto_emergencia" required>
+            <label for="edit_nombre_contacto_emergencia" class="form-card__label">Nombre del Contacto de Emergencia
+                <input type="text" class="form-card__input" id="edit_nombre_contacto_emergencia" name="nombre_contacto_emergencia" required>
             </label>
 
-            <label for="edit_tlfemergencia" class="action-card__label">Teléfono de Emergencia
-                <input type="tel" class="action-card__input" id="edit_tlfemergencia" name="tlfemergencia" required>
+            <label for="edit_tlfemergencia" class="form-card__label">Teléfono de Emergencia
+                <input type="tel" class="form-card__input" id="edit_tlfemergencia" name="tlfemergencia" required>
             </label>
             
-            <label for="edit_direccion" class="action-card__label">Dirección
-                <input type="text" class="action-card__input" id="edit_direccion" name="direccion" required>
+            <label for="edit_direccion" class="form-card__label">Dirección
+                <input type="text" class="form-card__input" id="edit_direccion" name="direccion" required>
             </label>
 
-            <label for="edit_rol" class="action-card__label">Rol de Acceso
-                <select class="action-card__select" id="edit_rol" name="rol" required>
+            <label for="edit_rol" class="form-card__label">Rol de Acceso
+                <select class="form-card__select" id="edit_rol" name="rol" required>
                     <?php 
                     foreach ($rolesList as $rolOpt): 
                     ?>
@@ -61,8 +59,16 @@
                 </select>
             </label>
 
-            <label for="edit_nucleo" class="action-card__label">Núcleo
-                <select class="action-card__select" id="edit_nucleo" name="nucleo_id">
+            <label for="edit_contrasena" class="form-card__label">Contraseña
+                <input type="password" class="form-card__input" id="edit_contrasena" name="contrasena" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Déjala vacía para no cambiarla">
+            </label>
+
+            <label for="edit_contrasena_confirmar" class="form-card__label">Confirmar contraseña
+                <input type="password" class="form-card__input" id="edit_contrasena_confirmar" name="contrasena_confirmar" maxlength="64" autocomplete="new-password">
+            </label>
+
+            <label for="edit_nucleo" class="form-card__label">Núcleo
+                <select class="form-card__select" id="edit_nucleo" name="nucleo_id">
                     <option value="">No aplica / Seleccione...</option>
                     <?php if (!empty($nucleos)): ?>
                         <?php foreach ($nucleos as $n): ?>
@@ -72,26 +78,21 @@
                 </select>
             </label>
 
-            <label for="edit_pnf" class="action-card__label">PNF (Carrera)
-                <select class="action-card__select" id="edit_pnf" name="pnf_id" disabled>
+            <label for="edit_pnf" class="form-card__label">PNF (Carrera)
+                <select class="form-card__select" id="edit_pnf" name="pnf_id" disabled>
                     <option value="">No aplica / Seleccione...</option>
                 </select>
             </label>
         </div>
-        <label for="edit_sexo_m">Masculino
-            <input type="radio" name="sexo" id="edit_sexo_m" value="1" required>
-        </label>
+        <div class="form-card__label class-margin-top-10">
+            <span>Sexo</span>
+            <label><input type="radio" name="sexo" id="edit_sexo_m" value="1" required> Masculino</label>
+            <label><input type="radio" name="sexo" id="edit_sexo_f" value="2"> Femenino</label>
+        </div>
 
-        <label for="edit_sexo_f">Femenino
-            <input type="radio" name="sexo" id="edit_sexo_f" value="2">
-        </label>
-
-        <div class="action-card__button-grid" style="margin-top: 15px;">
-            <button type="submit" class="action-card__button">Guardar Cambios</button>
+        <div class="form-card__button-grid class-margin-top-15">
+            <button type="submit" class="form-card__button">Guardar Cambios</button>
         </div>
     </form>
 </div>
-<svg class="modal-crud__boton-cerrar" name="modalBotonCerrar" data-modal="modalActualizarUsuario" fill="#000000" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 460.775 460.775" xml:space="preserve">
-    <path d="M285.08,230.397L456.218,59.27c6.076-6.077,6.076-15.911,0-21.986L423.511,4.565c-2.913-2.911-6.866-4.55-10.992-4.55c-4.127,0-8.08,1.639-10.993,4.55l-171.138,171.14L59.25,4.565c-2.913-2.911-6.866-4.55-10.993-4.55c-4.126,0-8.08,1.639-10.992,4.55L4.558,37.284c-6.077,6.075-6.077,15.909,0,21.986l171.138,171.128L4.575,401.505c-6.074,6.077-6.074,15.911,0,21.986l32.709,32.719c2.911,2.911,6.865,4.55,10.992,4.55c4.127,0,8.08-1.639,10.994-4.55l171.117-171.12l171.118,171.12c2.913,2.911,6.866,4.55,10.993,4.55c4.128,0,8.081-1.639,10.992-4.55l32.709-32.719c6.074-6.075,6.074-15.909,0-21.986L285.08,230.397z"/>
-</svg>
-</dialog>
+<?php include __DIR__ . '/partials/modal-cierre.php'; ?>
